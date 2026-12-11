@@ -99,7 +99,7 @@ Pushing a semantic version tag (`v*`, e.g. `v1.0.0`) automatically triggers [`.g
 
 - **Privacy**: KeyBoxer never hooks or stores typed text. Physical scan codes exist solely in memory to deduplicate key-repeat events and are cleared on session lock/unlock.
 - **Elevated (Admin) Windows**: Under standard Windows UIPI security isolation, non-elevated Raw Input cannot receive keystrokes while an Administrator window has focus. Run KeyBoxer as Administrator only if you need APM counting inside elevated apps.
-- **Fullscreen Apps & Games**: Automatically hides when a fullscreen app, video, presentation, or game covers KeyBoxer's monitor (pausing overlay animation for `0%` render cost while continuing to record 3-hour peak APM in the background). You can disable auto-hide in Settings if you want KeyBoxer visible over Borderless Windowed apps; KeyBoxer intentionally does not inject into DirectX/Vulkan pipelines, avoiding anti-cheat interference.
+- **Fullscreen Games & Exclusive Fullscreen**: Automatically hides when an exclusive Direct3D/Vulkan fullscreen game, borderless fullscreen game, or presentation mode covers KeyBoxer's monitor (pausing overlay animation for `0%` render cost while continuing to record 3-hour peak APM in the background), without falsely hiding on normal maximized desktop apps even when Windows taskbar auto-hide is enabled. You can toggle this behavior anytime in Settings; KeyBoxer never injects into DirectX/Vulkan pipelines.
 
 ---
 

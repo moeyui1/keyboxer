@@ -397,7 +397,7 @@
                               Checked="SnapToEdgesCheckBox_Changed"
                               Unchecked="SnapToEdgesCheckBox_Changed" />
                     <CheckBox x:Name="HideInFullscreenCheckBox"
-                              Content="全屏程序时自动隐藏（后台继续统计）"
+                              Content="全屏游戏/独占全屏时自动隐藏（后台继续统计）"
                               Foreground="#E2E8F0"
                               Margin="0,0,0,7"
                               Checked="HideInFullscreenCheckBox_Changed"

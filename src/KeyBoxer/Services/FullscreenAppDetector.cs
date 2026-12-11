@@ -56,7 +56,6 @@ public readonly record struct ForegroundFullscreenProbe(
 public static class FullscreenAppDetector
 {
     private const int CoverageTolerancePx = 2;
-    private const int TaskbarInsetThresholdPx = 8;
     private static readonly uint CurrentProcessId = unchecked((uint)Environment.ProcessId);
 
     private static readonly HashSet<string> IgnoredShellClasses = new(StringComparer.OrdinalIgnoreCase)
@@ -103,27 +102,17 @@ public static class FullscreenAppDetector
             return false;
         }
 
-        if (probe.NotificationState is UserNotificationState.Busy or UserNotificationState.PresentationMode)
+        if (probe.NotificationState == UserNotificationState.PresentationMode)
         {
             return true;
         }
 
-        var looksLikeNormalFramedWindow =
-            (probe.HasCaption && probe.HasThickFrame)
-            || (probe.IsZoomed && (probe.HasCaption || probe.HasThickFrame));
-
-        if (!looksLikeNormalFramedWindow)
+        if (probe.IsZoomed || probe.HasCaption || probe.HasThickFrame)
         {
-            return true;
+            return false;
         }
 
-        var monitorHasVisibleTaskbar =
-            (probe.OverlayWorkAreaBounds.Left - probe.OverlayMonitorBounds.Left) >= TaskbarInsetThresholdPx
-            || (probe.OverlayWorkAreaBounds.Top - probe.OverlayMonitorBounds.Top) >= TaskbarInsetThresholdPx
-            || (probe.OverlayMonitorBounds.Right - probe.OverlayWorkAreaBounds.Right) >= TaskbarInsetThresholdPx
-            || (probe.OverlayMonitorBounds.Bottom - probe.OverlayWorkAreaBounds.Bottom) >= TaskbarInsetThresholdPx;
-
-        return monitorHasVisibleTaskbar && !probe.IsZoomed;
+        return true;
     }
 
     public static bool IsFullscreenAppCoveringOverlay(IntPtr overlayHandle)
@@ -218,7 +207,7 @@ public static class FullscreenAppDetector
         }
 
         var style = NativeMethods.GetWindowLongPtr(foregroundHandle, NativeMethods.GwlStyle);
-        var hasCaption = (style & NativeMethods.WsCaption) == NativeMethods.WsCaption;
+        var hasCaption = (style & NativeMethods.WsCaption) != 0;
         var hasThickFrame = (style & NativeMethods.WsThickFrame) != 0;
         var isZoomed = NativeMethods.IsZoomed(foregroundHandle);
 

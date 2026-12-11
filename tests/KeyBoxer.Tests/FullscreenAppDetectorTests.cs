@@ -59,6 +59,23 @@ public sealed class FullscreenAppDetectorTests
     }
 
     [Fact]
+    public void ShouldHideOverlay_ReturnsFalse_ForMaximizedElectronAppWhenShellReportsBusyOnAutoHideTaskbar()
+    {
+        var probe = CreateBaseProbe() with
+        {
+            WindowClassName = "Chrome_WidgetWin_1",
+            IsZoomed = true,
+            HasCaption = true,
+            HasThickFrame = true,
+            WindowBounds = PrimaryMonitor,
+            OverlayWorkAreaBounds = PrimaryMonitor,
+            NotificationState = UserNotificationState.Busy
+        };
+
+        Assert.False(FullscreenAppDetector.ShouldHideOverlay(probe));
+    }
+
+    [Fact]
     public void ShouldHideOverlay_ReturnsFalse_ForMaximizedFramelessThickFrameWindowOnAutoHideTaskbar()
     {
         var probe = CreateBaseProbe() with
@@ -123,7 +140,7 @@ public sealed class FullscreenAppDetectorTests
     }
 
     [Fact]
-    public void ShouldHideOverlay_ReturnsTrue_ForUwpFullscreenReportingShellBusy()
+    public void ShouldHideOverlay_ReturnsFalse_ForFramedMaximizedUwpWindowReportingShellBusy()
     {
         var probe = CreateBaseProbe() with
         {
@@ -136,7 +153,7 @@ public sealed class FullscreenAppDetectorTests
             NotificationState = UserNotificationState.Busy
         };
 
-        Assert.True(FullscreenAppDetector.ShouldHideOverlay(probe));
+        Assert.False(FullscreenAppDetector.ShouldHideOverlay(probe));
     }
 
     [Fact]
