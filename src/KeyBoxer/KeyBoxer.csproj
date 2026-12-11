@@ -10,4 +10,9 @@
     <RootNamespace>KeyBoxer</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\Emojis\*.png" />
+    <EmbeddedResource Include="Assets\Emojis\manifest.json" />
+  </ItemGroup>
 </Project>

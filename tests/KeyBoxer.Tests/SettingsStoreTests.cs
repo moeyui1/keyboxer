@@ -27,6 +27,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(10, settings.WindowSeconds);
         Assert.Equal(OverlaySizePreset.Medium, settings.SizePreset);
         Assert.Equal(OverlayDisplayMode.Minimal, settings.DisplayMode);
+        Assert.False(settings.ShowMoodEmoji);
         Assert.True(settings.EnableSpeedColoring);
         Assert.True(settings.IgnoreRepeatedSameKey);
         Assert.True(settings.SnapToScreenEdges);
@@ -49,6 +50,7 @@ public sealed class SettingsStoreTests : IDisposable
             SizePreset = OverlaySizePreset.Large,
             DisplayMode = OverlayDisplayMode.Standard,
             WindowSeconds = 30,
+            ShowMoodEmoji = true,
             EnableSpeedColoring = false,
             IgnoreRepeatedSameKey = false,
             SnapToScreenEdges = false,
@@ -67,6 +69,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(OverlaySizePreset.Large, loaded.SizePreset);
         Assert.Equal(OverlayDisplayMode.Standard, loaded.DisplayMode);
         Assert.Equal(30, loaded.WindowSeconds);
+        Assert.True(loaded.ShowMoodEmoji);
         Assert.False(loaded.EnableSpeedColoring);
         Assert.False(loaded.IgnoreRepeatedSameKey);
         Assert.False(loaded.SnapToScreenEdges);
@@ -145,6 +148,26 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(loaded.EnableSpeedColoring);
         Assert.True(loaded.IgnoreRepeatedSameKey);
         Assert.True(loaded.SnapToScreenEdges);
+    }
+
+    [Fact]
+    public void Load_MigratesLegacyEmojiFuryThemeToMoodEmojiToggle()
+    {
+        var filePath = Path.Combine(_tempDirectory, "legacy-emoji-theme.json");
+        File.WriteAllText(
+            filePath,
+            """
+            {
+              "ThemeId": "EmojiFury",
+              "BackgroundOpacity": 0.6
+            }
+            """);
+
+        var store = new SettingsStore(filePath);
+        var loaded = store.Load();
+
+        Assert.Equal(ThemeCatalog.ObsidianId, loaded.ThemeId);
+        Assert.True(loaded.ShowMoodEmoji);
     }
 
     public void Dispose()

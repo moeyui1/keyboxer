@@ -7,9 +7,9 @@ namespace KeyBoxer.Tests;
 public sealed class ThemeCatalogTests
 {
     [Fact]
-    public void Themes_ContainsAllFiveBuiltInPresetsWithValidColors()
+    public void Themes_ContainsAllFourBuiltInPresetsWithValidColors()
     {
-        Assert.Equal(5, ThemeCatalog.Themes.Count);
+        Assert.Equal(4, ThemeCatalog.Themes.Count);
 
         foreach (var theme in ThemeCatalog.Themes)
         {
@@ -23,8 +23,6 @@ public sealed class ThemeCatalogTests
         Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.ObsidianId).BackgroundOpacity, precision: 5);
         Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.FrostedLightId).BackgroundOpacity, precision: 5);
         Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.CyberNeonId).BackgroundOpacity, precision: 5);
-        Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.EmojiFuryId).BackgroundOpacity, precision: 5);
-        Assert.True(ThemeCatalog.GetByIdOrDefault(ThemeCatalog.EmojiFuryId).ShowMoodEmoji);
         Assert.Equal(0.0, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.MinimalTransparentId).BackgroundOpacity, precision: 5);
     }
 
@@ -34,6 +32,9 @@ public sealed class ThemeCatalogTests
         Assert.Equal(16.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Small).FontSize, precision: 5);
         Assert.Equal(22.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Medium).FontSize, precision: 5);
         Assert.Equal(30.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Large).FontSize, precision: 5);
+        Assert.Equal(26.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Small).EmojiFontSize, precision: 5);
+        Assert.Equal(34.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Medium).EmojiFontSize, precision: 5);
+        Assert.Equal(44.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Large).EmojiFontSize, precision: 5);
     }
 
     [Theory]

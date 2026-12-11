@@ -38,6 +38,9 @@ public partial class OverlayWindow : Window
     private int _lastDisplayedApm = -1;
     private string _lastAppliedForegroundHex = string.Empty;
     private MoodEmojiState _currentMoodState = MoodEmojiResolver.IdleState;
+    private AnimatedEmojiStrip? _currentEmojiStrip;
+    private TimeSpan _moodStageStartedAt;
+    private int _lastEmojiFrameIndex = -1;
     private bool _hasInitializedMoodState;
     private DateTimeOffset _lastChartBucketUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastPeakSaveUtc = DateTimeOffset.MinValue;
@@ -84,6 +87,7 @@ public partial class OverlayWindow : Window
 
     public event EventHandler? OpenSettingsRequested;
     public event EventHandler? ToggleDisplayModeRequested;
+    public event EventHandler? ToggleMoodEmojiRequested;
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
@@ -136,18 +140,20 @@ public partial class OverlayWindow : Window
             0.0,
             _currentSizeMetrics.Preset == OverlaySizePreset.Large ? 3.5 : 2.0);
 
-        MoodEmojiImage.Visibility = _currentTheme.ShowMoodEmoji ? Visibility.Visible : Visibility.Collapsed;
-        MoodEmojiImage.Width = _currentSizeMetrics.EmojiFontSize + 2.0;
-        MoodEmojiImage.Height = _currentSizeMetrics.EmojiFontSize + 2.0;
+        MoodEmojiImage.Visibility = _currentSettings.ShowMoodEmoji ? Visibility.Visible : Visibility.Collapsed;
+        MoodEmojiImage.Width = _currentSizeMetrics.EmojiFontSize;
+        MoodEmojiImage.Height = _currentSizeMetrics.EmojiFontSize;
         MoodEmojiImage.Margin = new Thickness(
             0.0,
             0.0,
-            _currentSizeMetrics.Preset == OverlaySizePreset.Small ? 4.5 : 6.0,
+            _currentSizeMetrics.Preset == OverlaySizePreset.Small ? 5.5 : 7.0,
             0.0);
-        if (!_currentTheme.ShowMoodEmoji)
+        if (!_currentSettings.ShowMoodEmoji)
         {
             EmojiShakeTransform.X = 0.0;
             EmojiShakeTransform.Y = 0.0;
+            _currentEmojiStrip = null;
+            _lastEmojiFrameIndex = -1;
         }
 
         var isStandardMode = _currentSettings.DisplayMode == OverlayDisplayMode.Standard;
@@ -176,6 +182,7 @@ public partial class OverlayWindow : Window
         }
 
         StandardModeMenuItem.IsChecked = isStandardMode;
+        MoodEmojiMenuItem.IsChecked = _currentSettings.ShowMoodEmoji;
         LockMenuItem.IsChecked = _currentSettings.IsClickThroughLocked;
         AutoStartMenuItem.IsChecked = _currentSettings.AutoStartEnabled;
 
@@ -312,9 +319,11 @@ public partial class OverlayWindow : Window
             UpdateMoodEmoji(displayedApm, animateTransition: true);
         }
 
-        if (_currentTheme.ShowMoodEmoji)
+        if (_currentSettings.ShowMoodEmoji)
         {
-            UpdateMoodEmojiShake(_monotonicClock.Elapsed.TotalSeconds);
+            var elapsed = _monotonicClock.Elapsed;
+            AdvanceAnimatedEmojiFrame(elapsed);
+            UpdateMoodEmojiShake(elapsed.TotalSeconds);
         }
 
         var peakChanged = _peakHistory.RecordApm(displayedApm, nowUtc);
@@ -367,7 +376,7 @@ public partial class OverlayWindow : Window
 
     private void UpdateMoodEmoji(int displayedApm, bool animateTransition)
     {
-        if (!_currentTheme.ShowMoodEmoji)
+        if (!_currentSettings.ShowMoodEmoji)
         {
             return;
         }
@@ -382,14 +391,10 @@ public partial class OverlayWindow : Window
             return;
         }
 
-        MoodEmojiImage.Source = MoodEmojiArtworkFactory.GetEmojiImage(nextMood.Stage);
-
-        var borderRgb = AppSettings.ParseRgbHexOrFallback(nextMood.AccentHex, (148, 163, 184));
-        var borderAlpha = (byte)Math.Round(Math.Clamp(_currentTheme.BorderOpacity, 0.0, 1.0) * 255.0);
-        var moodBorderBrush = new SolidColorBrush(
-            System.Windows.Media.Color.FromArgb(borderAlpha, borderRgb.Red, borderRgb.Green, borderRgb.Blue));
-        moodBorderBrush.Freeze();
-        CapsuleBorder.BorderBrush = moodBorderBrush;
+        _currentEmojiStrip = AnimatedEmojiRepository.GetStrip(nextMood.Stage);
+        _moodStageStartedAt = _monotonicClock.Elapsed;
+        _lastEmojiFrameIndex = -1;
+        AdvanceAnimatedEmojiFrame(_moodStageStartedAt);
 
         if (nextMood.ShakeAmplitude <= 0.0)
         {
@@ -400,6 +405,26 @@ public partial class OverlayWindow : Window
         if (animateTransition)
         {
             TriggerEmojiPopAnimation();
+        }
+    }
+
+    private void AdvanceAnimatedEmojiFrame(TimeSpan now)
+    {
+        if (_currentEmojiStrip is null || _currentEmojiStrip.Frames.Count == 0)
+        {
+            return;
+        }
+
+        var elapsedMs = (now - _moodStageStartedAt).TotalMilliseconds;
+        var frameIndex = AnimatedEmojiStrip.ComputeFrameIndex(
+            elapsedMs,
+            _currentEmojiStrip.Frames.Count,
+            _currentEmojiStrip.FrameDurationMs);
+
+        if (frameIndex != _lastEmojiFrameIndex)
+        {
+            _lastEmojiFrameIndex = frameIndex;
+            MoodEmojiImage.Source = _currentEmojiStrip.Frames[frameIndex];
         }
     }
 
@@ -773,6 +798,11 @@ public partial class OverlayWindow : Window
     private void ToggleDisplayModeMenuItem_Click(object sender, RoutedEventArgs args)
     {
         ToggleDisplayModeRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ToggleMoodEmojiMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        ToggleMoodEmojiRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void ToggleLockMenuItem_Click(object sender, RoutedEventArgs args)

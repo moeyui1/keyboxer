@@ -9,6 +9,7 @@ public sealed class TrayManager : IDisposable
     private readonly ContextMenuStrip _contextMenu;
     private readonly Icon _trayIcon;
     private readonly ToolStripMenuItem _standardModeMenuItem;
+    private readonly ToolStripMenuItem _moodEmojiMenuItem;
     private readonly ToolStripMenuItem _lockMenuItem;
     private readonly ToolStripMenuItem _autoStartMenuItem;
     private bool _isDisposed;
@@ -25,6 +26,9 @@ public sealed class TrayManager : IDisposable
         _standardModeMenuItem = new ToolStripMenuItem("标准模式（3h 峰值图）");
         _standardModeMenuItem.Click += (_, _) => ToggleDisplayModeRequested?.Invoke(this, EventArgs.Empty);
 
+        _moodEmojiMenuItem = new ToolStripMenuItem("动态情绪 Emoji");
+        _moodEmojiMenuItem.Click += (_, _) => ToggleMoodEmojiRequested?.Invoke(this, EventArgs.Empty);
+
         _lockMenuItem = new ToolStripMenuItem("锁定并鼠标穿透");
         _lockMenuItem.Click += (_, _) => ToggleClickThroughRequested?.Invoke(this, EventArgs.Empty);
 
@@ -40,6 +44,7 @@ public sealed class TrayManager : IDisposable
         _contextMenu.Items.Add(openSettingsItem);
         _contextMenu.Items.Add(new ToolStripSeparator());
         _contextMenu.Items.Add(_standardModeMenuItem);
+        _contextMenu.Items.Add(_moodEmojiMenuItem);
         _contextMenu.Items.Add(_lockMenuItem);
         _contextMenu.Items.Add(resetPositionItem);
         _contextMenu.Items.Add(_autoStartMenuItem);
@@ -59,12 +64,17 @@ public sealed class TrayManager : IDisposable
 
     public event EventHandler? OpenSettingsRequested;
     public event EventHandler? ToggleDisplayModeRequested;
+    public event EventHandler? ToggleMoodEmojiRequested;
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
     public event EventHandler? ExitRequested;
 
-    public void UpdateState(bool isClickThroughLocked, bool isAutoStartEnabled, bool isStandardMode)
+    public void UpdateState(
+        bool isClickThroughLocked,
+        bool isAutoStartEnabled,
+        bool isStandardMode,
+        bool showMoodEmoji)
     {
         if (_isDisposed)
         {
@@ -72,6 +82,7 @@ public sealed class TrayManager : IDisposable
         }
 
         _standardModeMenuItem.Checked = isStandardMode;
+        _moodEmojiMenuItem.Checked = showMoodEmoji;
         _lockMenuItem.Checked = isClickThroughLocked;
         _autoStartMenuItem.Checked = isAutoStartEnabled;
     }

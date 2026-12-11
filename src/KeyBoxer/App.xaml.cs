@@ -42,6 +42,7 @@ public partial class App : System.Windows.Application
         _overlayWindow = new OverlayWindow(_settings);
         _overlayWindow.OpenSettingsRequested += (_, _) => OpenSettingsWindow();
         _overlayWindow.ToggleDisplayModeRequested += (_, _) => ToggleDisplayMode();
+        _overlayWindow.ToggleMoodEmojiRequested += (_, _) => ToggleMoodEmoji();
         _overlayWindow.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
         _overlayWindow.ResetPositionRequested += (_, _) => ResetOverlayPosition();
         _overlayWindow.ToggleAutoStartRequested += (_, _) => SetAutoStartEnabled(!_settings.AutoStartEnabled);
@@ -58,6 +59,7 @@ public partial class App : System.Windows.Application
         _trayManager = new TrayManager();
         _trayManager.OpenSettingsRequested += (_, _) => OpenSettingsWindow();
         _trayManager.ToggleDisplayModeRequested += (_, _) => ToggleDisplayMode();
+        _trayManager.ToggleMoodEmojiRequested += (_, _) => ToggleMoodEmoji();
         _trayManager.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
         _trayManager.ResetPositionRequested += (_, _) => ResetOverlayPosition();
         _trayManager.ToggleAutoStartRequested += (_, _) => SetAutoStartEnabled(!_settings.AutoStartEnabled);
@@ -65,7 +67,8 @@ public partial class App : System.Windows.Application
         _trayManager.UpdateState(
             _settings.IsClickThroughLocked,
             _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard);
+            _settings.DisplayMode == OverlayDisplayMode.Standard,
+            _settings.ShowMoodEmoji);
 
         _overlayWindow.Show();
     }
@@ -148,7 +151,8 @@ public partial class App : System.Windows.Application
         _trayManager?.UpdateState(
             _settings.IsClickThroughLocked,
             _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard);
+            _settings.DisplayMode == OverlayDisplayMode.Standard,
+            _settings.ShowMoodEmoji);
 
         if (persist)
         {
@@ -165,7 +169,21 @@ public partial class App : System.Windows.Application
         _trayManager?.UpdateState(
             _settings.IsClickThroughLocked,
             _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard);
+            _settings.DisplayMode == OverlayDisplayMode.Standard,
+            _settings.ShowMoodEmoji);
+        _settingsWindow?.SyncExternalSettings(_settings);
+        _settingsStore.Save(_settings);
+    }
+
+    private void ToggleMoodEmoji()
+    {
+        _settings.ShowMoodEmoji = !_settings.ShowMoodEmoji;
+        _overlayWindow?.ApplySettings(_settings);
+        _trayManager?.UpdateState(
+            _settings.IsClickThroughLocked,
+            _settings.AutoStartEnabled,
+            _settings.DisplayMode == OverlayDisplayMode.Standard,
+            _settings.ShowMoodEmoji);
         _settingsWindow?.SyncExternalSettings(_settings);
         _settingsStore.Save(_settings);
     }
@@ -177,7 +195,8 @@ public partial class App : System.Windows.Application
         _trayManager?.UpdateState(
             _settings.IsClickThroughLocked,
             _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard);
+            _settings.DisplayMode == OverlayDisplayMode.Standard,
+            _settings.ShowMoodEmoji);
         _settingsWindow?.SyncExternalSettings(_settings);
         _settingsStore.Save(_settings);
     }
@@ -202,7 +221,8 @@ public partial class App : System.Windows.Application
         _trayManager?.UpdateState(
             _settings.IsClickThroughLocked,
             _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard);
+            _settings.DisplayMode == OverlayDisplayMode.Standard,
+            _settings.ShowMoodEmoji);
         _settingsWindow?.SyncExternalSettings(_settings);
         _settingsStore.Save(_settings);
     }

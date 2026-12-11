@@ -14,6 +14,7 @@ public sealed class AppSettings
     public OverlaySizePreset SizePreset { get; set; } = OverlaySizePreset.Medium;
     public OverlayDisplayMode DisplayMode { get; set; } = OverlayDisplayMode.Minimal;
     public int WindowSeconds { get; set; } = 10;
+    public bool ShowMoodEmoji { get; set; }
     public bool EnableSpeedColoring { get; set; } = true;
     public bool IgnoreRepeatedSameKey { get; set; } = true;
     public bool SnapToScreenEdges { get; set; } = true;
@@ -33,6 +34,7 @@ public sealed class AppSettings
             SizePreset = OverlaySizePreset.Medium,
             DisplayMode = OverlayDisplayMode.Minimal,
             WindowSeconds = 10,
+            ShowMoodEmoji = false,
             EnableSpeedColoring = true,
             IgnoreRepeatedSameKey = true,
             SnapToScreenEdges = true,
@@ -53,6 +55,7 @@ public sealed class AppSettings
             SizePreset = SizePreset,
             DisplayMode = DisplayMode,
             WindowSeconds = WindowSeconds,
+            ShowMoodEmoji = ShowMoodEmoji,
             EnableSpeedColoring = EnableSpeedColoring,
             IgnoreRepeatedSameKey = IgnoreRepeatedSameKey,
             SnapToScreenEdges = SnapToScreenEdges,
@@ -72,6 +75,12 @@ public sealed class AppSettings
 
     public void Normalize()
     {
+        if (string.Equals(ThemeId, "EmojiFury", StringComparison.OrdinalIgnoreCase))
+        {
+            ThemeId = ThemeCatalog.ObsidianId;
+            ShowMoodEmoji = true;
+        }
+
         var resolvedTheme = ThemeCatalog.GetByIdOrDefault(ThemeId);
         ThemeId = resolvedTheme.Id;
 

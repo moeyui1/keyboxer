@@ -1,0 +1,44 @@
+{
+  "source": "Google Noto Animated Emoji (https://googlefonts.github.io/noto-emoji-animation/)",
+  "license": "CC BY 4.0",
+  "frameSize": 96,
+  "columns": 8,
+  "stages": {
+    "Idle": {
+      "file": "idle.png",
+      "codepoint": "1f634",
+      "frameCount": 60,
+      "frameDurationMs": 30
+    },
+    "Relaxed": {
+      "file": "relaxed.png",
+      "codepoint": "1f60c",
+      "frameCount": 79,
+      "frameDurationMs": 30
+    },
+    "Focused": {
+      "file": "focused.png",
+      "codepoint": "1f928",
+      "frameCount": 36,
+      "frameDurationMs": 32
+    },
+    "Steaming": {
+      "file": "steaming.png",
+      "codepoint": "1f624",
+      "frameCount": 39,
+      "frameDurationMs": 35
+    },
+    "Angry": {
+      "file": "angry.png",
+      "codepoint": "1f621",
+      "frameCount": 85,
+      "frameDurationMs": 32
+    },
+    "Furious": {
+      "file": "furious.png",
+      "codepoint": "1f92c",
+      "frameCount": 70,
+      "frameDurationMs": 32
+    }
+  }
+}

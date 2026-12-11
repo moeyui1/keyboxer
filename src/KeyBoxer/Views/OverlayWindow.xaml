@@ -38,6 +38,10 @@
                               Header="标准模式（3h 峰值图）"
                               IsCheckable="True"
                               Click="ToggleDisplayModeMenuItem_Click" />
+                    <MenuItem x:Name="MoodEmojiMenuItem"
+                              Header="动态情绪 Emoji"
+                              IsCheckable="True"
+                              Click="ToggleMoodEmojiMenuItem_Click" />
                     <MenuItem x:Name="LockMenuItem"
                               Header="锁定并鼠标穿透"
                               IsCheckable="True"
@@ -59,12 +63,12 @@
                         VerticalAlignment="Center"
                         IsHitTestVisible="False">
                 <Image x:Name="MoodEmojiImage"
-                       Width="22"
-                       Height="22"
+                       Width="34"
+                       Height="34"
                        Stretch="Uniform"
                        RenderOptions.BitmapScalingMode="HighQuality"
                        VerticalAlignment="Center"
-                       Margin="0,0,6,0"
+                       Margin="0,0,7,0"
                        Visibility="Collapsed"
                        RenderTransformOrigin="0.5,0.5">
                     <Image.RenderTransform>

@@ -28,7 +28,7 @@ public static class MoodEmojiResolver
     public static readonly MoodEmojiState RelaxedState = new(MoodEmojiStage.Relaxed, "😌", "#34D399", 0.0, 0.0);
     public static readonly MoodEmojiState FocusedState = new(MoodEmojiStage.Focused, "🤨", "#38BDF8", 0.0, 0.0);
     public static readonly MoodEmojiState SteamingState = new(MoodEmojiStage.Steaming, "😤", "#FBBF24", 0.45, 16.0);
-    public static readonly MoodEmojiState AngryState = new(MoodEmojiStage.Angry, "😠", "#FB923C", 1.10, 24.0);
+    public static readonly MoodEmojiState AngryState = new(MoodEmojiStage.Angry, "😡", "#FB923C", 1.10, 24.0);
     public static readonly MoodEmojiState FuriousState = new(MoodEmojiStage.Furious, "🤬", "#F43F5E", 1.85, 34.0);
 
     public static MoodEmojiState Resolve(int apm)

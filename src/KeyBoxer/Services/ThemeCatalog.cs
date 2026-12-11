@@ -8,7 +8,6 @@ public static class ThemeCatalog
     public const string MinimalTransparentId = "MinimalTransparent";
     public const string FrostedLightId = "FrostedLight";
     public const string CyberNeonId = "CyberNeon";
-    public const string EmojiFuryId = "EmojiFury";
 
     public static readonly IReadOnlyList<ThemePreset> Themes =
     [
@@ -63,28 +62,14 @@ public static class ThemeCatalog
             BorderThickness: 1.0,
             TextShadowHex: "#22F5C8",
             TextShadowOpacity: 0.45,
-            TextShadowBlurRadius: 8.0),
-        new ThemePreset(
-            Id: EmojiFuryId,
-            DisplayName: "Emoji Mood 动态情绪",
-            Description: "空闲清闲 · 越敲越狂暴（6 阶表情 + 愤怒抖动与升温描边）",
-            BackgroundHex: "#18141C",
-            BackgroundOpacity: 0.60,
-            ForegroundHex: "#FFF7ED",
-            BorderHex: "#94A3B8",
-            BorderOpacity: 0.42,
-            BorderThickness: 1.2,
-            TextShadowHex: "#000000",
-            TextShadowOpacity: 0.35,
-            TextShadowBlurRadius: 4.0,
-            ShowMoodEmoji: true)
+            TextShadowBlurRadius: 8.0)
     ];
 
     public static readonly IReadOnlyList<OverlaySizeMetrics> SizePresets =
     [
-        new OverlaySizeMetrics(OverlaySizePreset.Small, "小", 16.0, 8.5, 15.0, 9.0, 3.0, 8.0, 56.0, 66.0, 16.0, 8.5),
-        new OverlaySizeMetrics(OverlaySizePreset.Medium, "中", 22.0, 10.0, 20.0, 12.0, 4.0, 10.0, 74.0, 82.0, 20.0, 9.5),
-        new OverlaySizeMetrics(OverlaySizePreset.Large, "大", 30.0, 12.0, 27.0, 16.0, 6.0, 13.0, 96.0, 98.0, 26.0, 11.0)
+        new OverlaySizeMetrics(OverlaySizePreset.Small, "小", 16.0, 8.5, 26.0, 9.0, 3.0, 8.0, 56.0, 66.0, 16.0, 8.5),
+        new OverlaySizeMetrics(OverlaySizePreset.Medium, "中", 22.0, 10.0, 34.0, 12.0, 4.0, 10.0, 74.0, 82.0, 20.0, 9.5),
+        new OverlaySizeMetrics(OverlaySizePreset.Large, "大", 30.0, 12.0, 44.0, 16.0, 6.0, 13.0, 96.0, 98.0, 26.0, 11.0)
     ];
 
     public static readonly IReadOnlyList<string> QuickColorSwatches =

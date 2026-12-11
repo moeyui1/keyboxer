@@ -199,7 +199,6 @@
                 <StackPanel>
                     <TextBlock Text="内置配色主题" Style="{StaticResource SectionTitleStyle}" />
                     <UniformGrid x:Name="ThemeGrid" Columns="2" />
-                    <StackPanel x:Name="DynamicThemePanel" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
 
@@ -325,6 +324,20 @@
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
                     <TextBlock Text="统计规则与窗口交互" Style="{StaticResource SectionTitleStyle}" />
+                    <CheckBox x:Name="ShowMoodEmojiCheckBox"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
+                              Checked="ShowMoodEmojiCheckBox_Changed"
+                              Unchecked="ShowMoodEmojiCheckBox_Changed">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="显示动态情绪 Emoji（越快越愤怒）"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,0" />
+                            <StackPanel x:Name="EmojiPreviewStrip"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center" />
+                        </StackPanel>
+                    </CheckBox>
                     <CheckBox x:Name="SpeedColoringCheckBox"
                               Content="按 APM 阈值自动变色（80 / 160 / 240+）"
                               Foreground="#E2E8F0"
