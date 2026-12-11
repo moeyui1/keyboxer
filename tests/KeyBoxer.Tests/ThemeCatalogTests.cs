@@ -7,9 +7,9 @@ namespace KeyBoxer.Tests;
 public sealed class ThemeCatalogTests
 {
     [Fact]
-    public void Themes_ContainsAllFourBuiltInPresetsWithValidColors()
+    public void Themes_ContainsAllFiveBuiltInPresetsWithValidColors()
     {
-        Assert.Equal(4, ThemeCatalog.Themes.Count);
+        Assert.Equal(5, ThemeCatalog.Themes.Count);
 
         foreach (var theme in ThemeCatalog.Themes)
         {
@@ -23,6 +23,8 @@ public sealed class ThemeCatalogTests
         Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.ObsidianId).BackgroundOpacity, precision: 5);
         Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.FrostedLightId).BackgroundOpacity, precision: 5);
         Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.CyberNeonId).BackgroundOpacity, precision: 5);
+        Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.EmojiFuryId).BackgroundOpacity, precision: 5);
+        Assert.True(ThemeCatalog.GetByIdOrDefault(ThemeCatalog.EmojiFuryId).ShowMoodEmoji);
         Assert.Equal(0.0, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.MinimalTransparentId).BackgroundOpacity, precision: 5);
     }
 

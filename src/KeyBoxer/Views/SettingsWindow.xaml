@@ -199,6 +199,7 @@
                 <StackPanel>
                     <TextBlock Text="内置配色主题" Style="{StaticResource SectionTitleStyle}" />
                     <UniformGrid x:Name="ThemeGrid" Columns="2" />
+                    <StackPanel x:Name="DynamicThemePanel" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
 

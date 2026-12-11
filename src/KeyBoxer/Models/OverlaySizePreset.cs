@@ -12,6 +12,7 @@ public sealed record OverlaySizeMetrics(
     string DisplayName,
     double FontSize,
     double UnitFontSize,
+    double EmojiFontSize,
     double HorizontalPadding,
     double VerticalPadding,
     double CornerRadius,

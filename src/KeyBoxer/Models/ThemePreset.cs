@@ -12,4 +12,5 @@ public sealed record ThemePreset(
     double BorderThickness,
     string TextShadowHex,
     double TextShadowOpacity,
-    double TextShadowBlurRadius);
+    double TextShadowBlurRadius,
+    bool ShowMoodEmoji = false);

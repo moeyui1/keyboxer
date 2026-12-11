@@ -49,6 +49,7 @@ public partial class SettingsWindow : Window
     private void BuildThemeButtons()
     {
         ThemeGrid.Children.Clear();
+        DynamicThemePanel.Children.Clear();
         _themeButtons.Clear();
         var themeCardStyle = (Style)FindResource("ThemeCardButtonStyle");
 
@@ -60,38 +61,83 @@ public partial class SettingsWindow : Window
             var borderAlpha = (byte)Math.Round(Math.Clamp(theme.BorderOpacity, 0.0, 1.0) * 255.0);
             var foregroundRgb = AppSettings.ParseRgbHexOrFallback(theme.ForegroundHex, (248, 250, 252));
 
-            var previewText = new TextBlock
+            UIElement previewInner;
+            if (theme.ShowMoodEmoji)
             {
-                Text = "128 APM",
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                VerticalAlignment = System.Windows.VerticalAlignment.Center,
-                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(foregroundRgb.Red, foregroundRgb.Green, foregroundRgb.Blue))
-            };
-
-            if (theme.TextShadowOpacity > 0.01 && theme.TextShadowBlurRadius > 0.0)
-            {
-                var shadowRgb = AppSettings.ParseRgbHexOrFallback(theme.TextShadowHex, (0, 0, 0));
-                previewText.Effect = new DropShadowEffect
+                var emojiRow = new StackPanel
                 {
-                    Color = System.Windows.Media.Color.FromRgb(shadowRgb.Red, shadowRgb.Green, shadowRgb.Blue),
-                    Opacity = theme.TextShadowOpacity,
-                    BlurRadius = Math.Min(6.0, theme.TextShadowBlurRadius),
-                    ShadowDepth = 0.0
+                    Orientation = System.Windows.Controls.Orientation.Horizontal,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center
                 };
+                MoodEmojiStage[] previewStages =
+                [
+                    MoodEmojiStage.Idle,
+                    MoodEmojiStage.Relaxed,
+                    MoodEmojiStage.Steaming,
+                    MoodEmojiStage.Furious
+                ];
+                foreach (var previewStage in previewStages)
+                {
+                    emojiRow.Children.Add(new System.Windows.Controls.Image
+                    {
+                        Source = MoodEmojiArtworkFactory.GetEmojiImage(previewStage),
+                        Width = 16,
+                        Height = 16,
+                        VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                        Margin = new Thickness(0, 0, 3, 0)
+                    });
+                }
+
+                emojiRow.Children.Add(new TextBlock
+                {
+                    Text = "128 APM",
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.SemiBold,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                    Margin = new Thickness(3, 0, 0, 0),
+                    Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(foregroundRgb.Red, foregroundRgb.Green, foregroundRgb.Blue))
+                });
+                previewInner = emojiRow;
+            }
+            else
+            {
+                var previewText = new TextBlock
+                {
+                    Text = "128 APM",
+                    FontSize = 12,
+                    FontWeight = FontWeights.SemiBold,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                    Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(foregroundRgb.Red, foregroundRgb.Green, foregroundRgb.Blue))
+                };
+
+                if (theme.TextShadowOpacity > 0.01 && theme.TextShadowBlurRadius > 0.0)
+                {
+                    var shadowRgb = AppSettings.ParseRgbHexOrFallback(theme.TextShadowHex, (0, 0, 0));
+                    previewText.Effect = new DropShadowEffect
+                    {
+                        Color = System.Windows.Media.Color.FromRgb(shadowRgb.Red, shadowRgb.Green, shadowRgb.Blue),
+                        Opacity = theme.TextShadowOpacity,
+                        BlurRadius = Math.Min(6.0, theme.TextShadowBlurRadius),
+                        ShadowDepth = 0.0
+                    };
+                }
+
+                previewInner = previewText;
             }
 
             var previewPill = new Border
             {
-                Width = 68,
+                MinWidth = theme.ShowMoodEmoji ? 136 : 68,
+                Padding = new Thickness(8, 0, 8, 0),
                 Height = 26,
                 CornerRadius = new CornerRadius(7),
                 Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(previewAlpha, previewRgb.Red, previewRgb.Green, previewRgb.Blue)),
                 BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(borderAlpha, borderRgb.Red, borderRgb.Green, borderRgb.Blue)),
                 BorderThickness = new Thickness(theme.BorderThickness),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-                Child = previewText
+                Child = previewInner
             };
 
             var previewBackdrop = new Border
@@ -138,7 +184,14 @@ public partial class SettingsWindow : Window
 
             themeButton.Click += ThemeButton_Click;
             _themeButtons[theme.Id] = themeButton;
-            ThemeGrid.Children.Add(themeButton);
+            if (theme.ShowMoodEmoji)
+            {
+                DynamicThemePanel.Children.Add(themeButton);
+            }
+            else
+            {
+                ThemeGrid.Children.Add(themeButton);
+            }
         }
     }
 

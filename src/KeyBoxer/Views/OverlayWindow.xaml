@@ -58,6 +58,23 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         IsHitTestVisible="False">
+                <Image x:Name="MoodEmojiImage"
+                       Width="22"
+                       Height="22"
+                       Stretch="Uniform"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       VerticalAlignment="Center"
+                       Margin="0,0,6,0"
+                       Visibility="Collapsed"
+                       RenderTransformOrigin="0.5,0.5">
+                    <Image.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="EmojiScaleTransform" ScaleX="1" ScaleY="1" />
+                            <TranslateTransform x:Name="EmojiShakeTransform" X="0" Y="0" />
+                        </TransformGroup>
+                    </Image.RenderTransform>
+                </Image>
+
                 <StackPanel Orientation="Horizontal"
                             VerticalAlignment="Center"
                             Margin="0,-1.5,0,1.5">

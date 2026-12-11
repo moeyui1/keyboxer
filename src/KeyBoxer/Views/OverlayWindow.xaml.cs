@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -36,6 +37,8 @@ public partial class OverlayWindow : Window
     private OverlaySizeMetrics _currentSizeMetrics;
     private int _lastDisplayedApm = -1;
     private string _lastAppliedForegroundHex = string.Empty;
+    private MoodEmojiState _currentMoodState = MoodEmojiResolver.IdleState;
+    private bool _hasInitializedMoodState;
     private DateTimeOffset _lastChartBucketUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastPeakSaveUtc = DateTimeOffset.MinValue;
     private bool _isPeakHistoryDirty;
@@ -133,6 +136,20 @@ public partial class OverlayWindow : Window
             0.0,
             _currentSizeMetrics.Preset == OverlaySizePreset.Large ? 3.5 : 2.0);
 
+        MoodEmojiImage.Visibility = _currentTheme.ShowMoodEmoji ? Visibility.Visible : Visibility.Collapsed;
+        MoodEmojiImage.Width = _currentSizeMetrics.EmojiFontSize + 2.0;
+        MoodEmojiImage.Height = _currentSizeMetrics.EmojiFontSize + 2.0;
+        MoodEmojiImage.Margin = new Thickness(
+            0.0,
+            0.0,
+            _currentSizeMetrics.Preset == OverlaySizePreset.Small ? 4.5 : 6.0,
+            0.0);
+        if (!_currentTheme.ShowMoodEmoji)
+        {
+            EmojiShakeTransform.X = 0.0;
+            EmojiShakeTransform.Y = 0.0;
+        }
+
         var isStandardMode = _currentSettings.DisplayMode == OverlayDisplayMode.Standard;
         StandardChartPanel.Visibility = isStandardMode ? Visibility.Visible : Visibility.Collapsed;
         PeakLabelTextBlock.FontSize = _currentSizeMetrics.PeakFontSize;
@@ -163,8 +180,10 @@ public partial class OverlayWindow : Window
         AutoStartMenuItem.IsChecked = _currentSettings.AutoStartEnabled;
 
         _lastAppliedForegroundHex = string.Empty;
+        _hasInitializedMoodState = false;
         var displayedApm = Math.Max(0, _lastDisplayedApm);
         ApplyDynamicForeground(displayedApm);
+        UpdateMoodEmoji(displayedApm, animateTransition: false);
         RenderPeakSparkline(DateTimeOffset.UtcNow);
 
         ApplyWindowClickThroughStyle(_currentSettings.IsClickThroughLocked);
@@ -290,6 +309,12 @@ public partial class OverlayWindow : Window
             _lastDisplayedApm = displayedApm;
             ApmTextBlock.Text = displayedApm.ToString(CultureInfo.InvariantCulture);
             ApplyDynamicForeground(displayedApm);
+            UpdateMoodEmoji(displayedApm, animateTransition: true);
+        }
+
+        if (_currentTheme.ShowMoodEmoji)
+        {
+            UpdateMoodEmojiShake(_monotonicClock.Elapsed.TotalSeconds);
         }
 
         var peakChanged = _peakHistory.RecordApm(displayedApm, nowUtc);
@@ -338,6 +363,79 @@ public partial class OverlayWindow : Window
         SparklineLine.Stroke = foregroundBrush;
         SparklineFill.Fill = foregroundBrush;
         SparklinePeakDot.Fill = foregroundBrush;
+    }
+
+    private void UpdateMoodEmoji(int displayedApm, bool animateTransition)
+    {
+        if (!_currentTheme.ShowMoodEmoji)
+        {
+            return;
+        }
+
+        var nextMood = MoodEmojiResolver.Resolve(displayedApm);
+        var stageChanged = !_hasInitializedMoodState || nextMood.Stage != _currentMoodState.Stage;
+        _currentMoodState = nextMood;
+        _hasInitializedMoodState = true;
+
+        if (!stageChanged)
+        {
+            return;
+        }
+
+        MoodEmojiImage.Source = MoodEmojiArtworkFactory.GetEmojiImage(nextMood.Stage);
+
+        var borderRgb = AppSettings.ParseRgbHexOrFallback(nextMood.AccentHex, (148, 163, 184));
+        var borderAlpha = (byte)Math.Round(Math.Clamp(_currentTheme.BorderOpacity, 0.0, 1.0) * 255.0);
+        var moodBorderBrush = new SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(borderAlpha, borderRgb.Red, borderRgb.Green, borderRgb.Blue));
+        moodBorderBrush.Freeze();
+        CapsuleBorder.BorderBrush = moodBorderBrush;
+
+        if (nextMood.ShakeAmplitude <= 0.0)
+        {
+            EmojiShakeTransform.X = 0.0;
+            EmojiShakeTransform.Y = 0.0;
+        }
+
+        if (animateTransition)
+        {
+            TriggerEmojiPopAnimation();
+        }
+    }
+
+    private void UpdateMoodEmojiShake(double elapsedSeconds)
+    {
+        var amplitude = _currentMoodState.ShakeAmplitude;
+        if (amplitude <= 0.0)
+        {
+            if (EmojiShakeTransform.X != 0.0 || EmojiShakeTransform.Y != 0.0)
+            {
+                EmojiShakeTransform.X = 0.0;
+                EmojiShakeTransform.Y = 0.0;
+            }
+
+            return;
+        }
+
+        var angle = elapsedSeconds * _currentMoodState.ShakeFrequencyHz * Math.PI * 2.0;
+        EmojiShakeTransform.X = Math.Sin(angle) * amplitude;
+        EmojiShakeTransform.Y = Math.Cos(angle * 1.37) * (amplitude * 0.55);
+    }
+
+    private void TriggerEmojiPopAnimation()
+    {
+        var scaleAnimation = new DoubleAnimationUsingKeyFrames();
+        scaleAnimation.KeyFrames.Add(new EasingDoubleKeyFrame(1.26, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(75)))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        });
+        scaleAnimation.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(185)))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
+        });
+
+        EmojiScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnimation);
+        EmojiScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnimation);
     }
 
     private void RenderPeakSparkline(DateTimeOffset nowUtc)
