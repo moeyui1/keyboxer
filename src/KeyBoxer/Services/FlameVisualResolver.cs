@@ -2,6 +2,7 @@ namespace KeyBoxer.Services;
 
 public enum FlameTier
 {
+    Ember,
     Calm,
     Blazing,
     Inferno
@@ -16,24 +17,38 @@ public readonly record struct FlameVisualState(
 
 public static class FlameVisualResolver
 {
+    public const double IgniteThresholdApm = 0.5;
     public const int BlazingThreshold = 80;
     public const int InfernoThreshold = 200;
     public const double MaxIntensityApm = 260.0;
-    public const double MinScale = 0.42;
+    public const double EmberScale = 1.0;
+    public const double EmberOpacity = 0.96;
+    public const double EmberPlaybackSpeed = 0.85;
+    public const double MinActiveScale = 0.50;
     public const double MaxScale = 1.18;
-    public const double MinOpacity = 0.62;
-    public const double MinPlaybackSpeed = 0.55;
-    public const double MaxPlaybackSpeed = 2.00;
+    public const double MinActiveOpacity = 0.85;
+    public const double MinActivePlaybackSpeed = 0.75;
+    public const double MaxPlaybackSpeed = 2.05;
 
     public static FlameVisualState Resolve(double apm)
     {
         var safeApm = Math.Max(0.0, apm);
+        if (safeApm < IgniteThresholdApm)
+        {
+            return new FlameVisualState(
+                FlameTier.Ember,
+                EmberScale,
+                EmberOpacity,
+                EmberPlaybackSpeed,
+                0.0);
+        }
+
         var normalized = Math.Clamp(safeApm / MaxIntensityApm, 0.0, 1.0);
         var eased = Math.Pow(normalized, 0.85);
 
-        var scale = MinScale + eased * (MaxScale - MinScale);
-        var opacity = MinOpacity + eased * (1.0 - MinOpacity);
-        var playbackSpeed = MinPlaybackSpeed + eased * (MaxPlaybackSpeed - MinPlaybackSpeed);
+        var scale = MinActiveScale + eased * (MaxScale - MinActiveScale);
+        var opacity = MinActiveOpacity + eased * (1.0 - MinActiveOpacity);
+        var playbackSpeed = MinActivePlaybackSpeed + eased * (MaxPlaybackSpeed - MinActivePlaybackSpeed);
         var swayAmplitude = safeApm >= 120.0
             ? Math.Clamp((safeApm - 120.0) / 140.0, 0.0, 1.0) * 0.95
             : 0.0;

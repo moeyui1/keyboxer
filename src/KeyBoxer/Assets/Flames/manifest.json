@@ -4,6 +4,11 @@
   "frameSize": 96,
   "columns": 8,
   "tiers": {
+    "Ember": {
+      "file": "flame_ember.png",
+      "frameCount": 48,
+      "frameDurationMs": 33
+    },
     "Calm": {
       "file": "flame_calm.png",
       "frameCount": 33,

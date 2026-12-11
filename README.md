@@ -23,7 +23,7 @@
 ## Highlights
 
 - **3-Part Modular Layout** — Independently configure **1. Sticker** (`Off / Animated Mood Emoji / Dynamic Flame`), **2. APM Number** (show/hide digits, `"APM"` unit, speed colors, sliding window, repeat filtering), and **3. Chart** (`Off / 3h Peak Sparkline`). Mix and match freely — even run a standalone burning flame or emoji pill.
-- **Dynamic Flame Sticker** — Animated 30fps flame derived from Google Noto `1f525` that grows upward continuously from a quiet ember at `0 APM` into a blazing, spark-throwing white-hot inferno as your typing accelerates, with phase-smooth speed ramping (`0.55x → 2.0x`).
+- **Dynamic Flame Sticker** — Smolders as a glowing ember with a delicate rising wisp of smoke when idle (`0 APM`), then ignites the moment you type and grows upward continuously into a blazing, spark-throwing white-hot inferno (`0.75x → 2.05x` phase-smooth playback).
 - **30fps Animated Mood Emojis** — Embedded [Google Noto Animated Emojis](https://googlefonts.github.io/noto-emoji-animation/) (`CC BY 4.0`) that escalate from sleepy idle (`😴`) to raging fury (`🤬`) with stage pop transitions and anger tremble.
 - **Zero-Keylogging Raw Input Capture** — Listens passively via Win32 Raw Input (`RIDEV_INPUTSINK`). Only counts physical key-press timestamps; typed characters are never stored, logged, or displayed.
 - **Anti-Repeat & Anti-Spam Filtering** — Automatically ignores OS key-hold auto-repeat (with `1.5s` stuck-key self-recovery) and, by default, ignores consecutive taps of the exact same key (such as spamming Space). Toggleable in Settings.
@@ -54,9 +54,9 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 
 | APM Range | Mood Emoji | Dynamic Flame | Dynamic Color Tier |
 | --- | :---: | --- | --- |
-| `0` | 😴 Sleeping `Zzz` | Quiet glowing ember (`0.42x`, `0.55x` speed) | Theme default |
-| `1 – 79` | 😌 → 🤨 Relaxed / Focused | Warm growing flame (`0.42x → 0.74x`) | Theme default |
-| `80 – 159` | 🤨 → 😤 Steaming puffs | Blazing flame + rising sparks (`0.74x → 0.96x`) | Sky / Deep Blue (`80+`) |
+| `0` | 😴 Sleeping `Zzz` | Smoldering glowing embers + rising smoke wisp | Theme default |
+| `1 – 79` | 😌 → 🤨 Relaxed / Focused | Ignited warm growing flame (`0.50x → 0.78x`) | Theme default |
+| `80 – 159` | 🤨 → 😤 Steaming puffs | Blazing flame + rising sparks (`0.78x → 0.98x`) | Sky / Deep Blue (`80+`) |
 | `160 – 199` | 😤 → 😡 Heating up | Roaring flame + sparks + heat sway | Amber (`160+`) |
 | `200 – 239` | 😡 Fiery red rage | White-hot inferno + dense embers (`1.04x → 1.14x`) | Amber (`160+`) |
 | `240+` | 🤬 Crimson fury `#$!@` | Towering max inferno (`1.18x`, `2.0x` speed) | Coral Red (`240+`) |

@@ -38,12 +38,12 @@ public partial class OverlayWindow : Window
     private int _lastDisplayedApm = -1;
     private string _lastAppliedForegroundHex = string.Empty;
     private MoodEmojiState _currentMoodState = MoodEmojiResolver.IdleState;
-    private FlameTier _currentFlameTier = FlameTier.Calm;
+    private FlameTier _currentFlameTier = FlameTier.Ember;
     private AnimatedEmojiStrip? _currentStickerStrip;
     private TimeSpan _lastFrameTickTime;
     private double _stickerPhaseMs;
-    private double _currentFlameScale = FlameVisualResolver.MinScale;
-    private double _currentFlameOpacity = FlameVisualResolver.MinOpacity;
+    private double _currentFlameScale = FlameVisualResolver.EmberScale;
+    private double _currentFlameOpacity = FlameVisualResolver.EmberOpacity;
     private int _lastStickerFrameIndex = -1;
     private bool _hasInitializedStickerState;
     private DateTimeOffset _lastChartBucketUtc = DateTimeOffset.MinValue;
@@ -453,10 +453,13 @@ public partial class OverlayWindow : Window
         {
             var flameState = FlameVisualResolver.Resolve(Math.Max(displayedApm, smoothApm));
             var tierChanged = !_hasInitializedStickerState || flameState.Tier != _currentFlameTier;
-            if (!_hasInitializedStickerState)
+            var crossedEmberBoundary = !_hasInitializedStickerState
+                || (_currentFlameTier == FlameTier.Ember) != (flameState.Tier == FlameTier.Ember);
+            if (crossedEmberBoundary)
             {
                 _currentFlameScale = flameState.Scale;
                 _currentFlameOpacity = flameState.Opacity;
+                _stickerPhaseMs = 0.0;
             }
 
             _currentFlameTier = flameState.Tier;
@@ -480,10 +483,18 @@ public partial class OverlayWindow : Window
         var targetFlame = FlameVisualResolver.Resolve(smoothApm);
         if (!_hasInitializedStickerState || targetFlame.Tier != _currentFlameTier)
         {
+            var crossedEmberBoundary = !_hasInitializedStickerState
+                || (_currentFlameTier == FlameTier.Ember) != (targetFlame.Tier == FlameTier.Ember);
             _currentFlameTier = targetFlame.Tier;
             _hasInitializedStickerState = true;
             _currentStickerStrip = AnimatedFlameRepository.GetStrip(targetFlame.Tier);
             _lastStickerFrameIndex = -1;
+            if (crossedEmberBoundary)
+            {
+                _currentFlameScale = targetFlame.Scale;
+                _currentFlameOpacity = targetFlame.Opacity;
+                _stickerPhaseMs = 0.0;
+            }
         }
 
         var easeAlpha = 1.0 - Math.Exp(-deltaSeconds / 0.14);
