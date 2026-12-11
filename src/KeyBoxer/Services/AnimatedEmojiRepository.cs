@@ -55,7 +55,46 @@ public static class AnimatedEmojiRepository
 
     private static readonly object SyncRoot = new();
     private static readonly Dictionary<MoodEmojiStage, AnimatedEmojiStrip> StripCache = new();
+    private static ImageSource? _cachedPreviewIcon;
     private static EmojiManifest? _manifest;
+
+    public static ImageSource? GetSettingsPreviewIcon()
+    {
+        lock (SyncRoot)
+        {
+            if (_cachedPreviewIcon is not null)
+            {
+                return _cachedPreviewIcon;
+            }
+
+            var strip = LoadStripLocked(MoodEmojiStage.Furious);
+            _cachedPreviewIcon = DetachSingleFrame(strip.PreviewFrame);
+            return _cachedPreviewIcon;
+        }
+    }
+
+    internal static ImageSource? DetachSingleFrame(ImageSource? source)
+    {
+        if (source is not BitmapSource bitmapSource)
+        {
+            return source;
+        }
+
+        var stride = bitmapSource.PixelWidth * ((bitmapSource.Format.BitsPerPixel + 7) / 8);
+        var pixels = new byte[stride * bitmapSource.PixelHeight];
+        bitmapSource.CopyPixels(pixels, stride, 0);
+        var detached = BitmapSource.Create(
+            bitmapSource.PixelWidth,
+            bitmapSource.PixelHeight,
+            bitmapSource.DpiX,
+            bitmapSource.DpiY,
+            bitmapSource.Format,
+            bitmapSource.Palette,
+            pixels,
+            stride);
+        detached.Freeze();
+        return detached;
+    }
 
     public static AnimatedEmojiStrip GetStrip(MoodEmojiStage stage)
     {
@@ -69,6 +108,14 @@ public static class AnimatedEmojiRepository
             var loaded = LoadStripLocked(stage);
             StripCache[stage] = loaded;
             return loaded;
+        }
+    }
+
+    public static void ReleaseAll()
+    {
+        lock (SyncRoot)
+        {
+            StripCache.Clear();
         }
     }
 

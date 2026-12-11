@@ -30,6 +30,8 @@
 - **Responsive Smoothed APM** — Configurable sliding window (`5s / 10s / 30s / 60s`, default `10s`) rendered at `30Hz` with exponential damping and crisp tabular numerals (`APM` unit toggleable).
 - **3-Hour Rolling Peak Sparkline** — Tracks 5-minute peak buckets across a rolling 3-hour window (36 points) and persists history across restarts.
 - **Adaptive Speed Coloring** — Automatically shifts color across speed tiers (`80 / 160 / 240+ APM`) with surface-luminance-aware palettes so both dark and light themes stay razor-sharp.
+- **Embedded Designer Typography & Bilingual UI** — Ships with embedded `Outfit`, `JetBrains Mono`, and `Chakra Petch` HUD fonts (SIL OFL) and instant live **English / 简体中文** UI switching (`System / 简体中文 / English`).
+- **Ultra-Lean Performance** — Uses WPF software layered rendering (`RenderMode.SoftwareOnly`) to skip 100+ MB GPU driver overhead, adaptive frame pacing (`0%` idle CPU when stickers are off, `20fps` idle / `30fps` active with stickers), and low-memory Workstation GC.
 - **Native Windows Desktop UX** — True always-on-top (`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) that never steals focus or clutters `Alt+Tab`, magnetic screen-edge snapping, multi-monitor clamping, click-through lock, system tray controls, and optional Windows auto-start.
 
 ---
@@ -68,7 +70,7 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 All theme, color, opacity (`0%–100%`, default `60%`), size (`Small / Medium / Large`), display mode, and rule adjustments take effect immediately and persist atomically to `%APPDATA%\KeyBoxer\settings.json` (with 3h peak history stored in `%APPDATA%\KeyBoxer\peak-history.json`).
 
 <div align="center">
-  <img src="docs/assets/settings-preview.png" alt="KeyBoxer Settings Window" width="420" />
+  <img src="docs/assets/settings-preview-en.png" alt="KeyBoxer Settings Window" width="420" />
 </div>
 
 ---
@@ -105,3 +107,4 @@ Pushing a semantic version tag (`v*`, e.g. `v1.0.0`) automatically triggers [`.g
 
 - Licensed under the [MIT License](LICENSE).
 - Animated emoji assets are derived from [Google Noto Animated Emoji](https://googlefonts.github.io/noto-emoji-animation/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Embedded HUD fonts (`Outfit`, `JetBrains Mono`, `Chakra Petch`) are licensed under the [SIL Open Font License 1.1](https://openfontlicense.org/).

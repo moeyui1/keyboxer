@@ -15,9 +15,12 @@ public partial class SettingsWindow : Window
     private readonly Dictionary<OverlayStickerMode, System.Windows.Controls.RadioButton> _stickerModeRadios = new();
     private readonly Dictionary<OverlayChartMode, System.Windows.Controls.RadioButton> _chartModeRadios = new();
     private readonly Dictionary<OverlaySizePreset, System.Windows.Controls.RadioButton> _sizeRadios = new();
+    private readonly Dictionary<OverlayFontPreset, System.Windows.Controls.RadioButton> _fontRadios = new();
+    private readonly Dictionary<AppLanguage, System.Windows.Controls.RadioButton> _languageRadios = new();
     private readonly Dictionary<int, System.Windows.Controls.RadioButton> _windowRadios = new();
 
     private AppSettings _workingSettings;
+    private bool? _lastBuiltIsChinese;
     private bool _isSyncingUi;
 
     public SettingsWindow(AppSettings currentSettings)
@@ -28,12 +31,9 @@ public partial class SettingsWindow : Window
         _workingSettings = currentSettings.Clone();
         _workingSettings.Normalize();
 
-        BuildThemeButtons();
         BuildColorSwatches();
-        BuildStickerModeRadios();
-        BuildChartModeRadios();
-        BuildSizePresetRadios();
-        BuildWindowSecondsRadios();
+        BuildLanguageRadios();
+        RebuildLocalizedControls(_workingSettings);
         SyncControlsFromSettings(_workingSettings);
     }
 
@@ -45,10 +45,60 @@ public partial class SettingsWindow : Window
     {
         _workingSettings = updatedSettings.Clone();
         _workingSettings.Normalize();
+        RebuildLocalizedControls(_workingSettings);
         SyncControlsFromSettings(_workingSettings);
     }
 
-    private void BuildThemeButtons()
+    private void RebuildLocalizedControls(AppSettings settings)
+    {
+        var strings = LocalizationService.GetStrings(settings.Language);
+        if (_lastBuiltIsChinese == strings.IsChinese)
+        {
+            return;
+        }
+
+        _lastBuiltIsChinese = strings.IsChinese;
+        ApplyStaticTextLocalization(strings);
+        BuildThemeButtons(strings);
+        BuildStickerModeRadios(strings);
+        BuildChartModeRadios(strings);
+        BuildSizePresetRadios(strings);
+        BuildFontPresetRadios(strings);
+        BuildWindowSecondsRadios(strings);
+        UpdateLanguageRadioLabels(strings);
+    }
+
+    private void ApplyStaticTextLocalization(LocalizedStrings strings)
+    {
+        Title = strings.SettingsWindowTitle;
+        HeaderTitleText.Text = strings.SettingsHeader;
+        HeaderSubtitleText.Text = strings.SettingsSubtitle;
+        ThemesSectionTitle.Text = strings.SectionThemes;
+        BackgroundSectionTitle.Text = strings.SectionBackgroundAndSize;
+        ColorPickerButton.Content = strings.ButtonColorPicker;
+        OpacityLabelText.Text = strings.LabelBackgroundOpacity;
+        SizeLabelText.Text = strings.LabelOverallSize;
+        StickerSectionTitle.Text = strings.SectionStickerModule;
+        StickerHintText.Text = strings.StickerHint;
+        NumberSectionTitle.Text = strings.SectionNumberModule;
+        ShowApmNumberCheckBox.Content = strings.CheckShowApmNumber;
+        ShowApmUnitCheckBox.Content = strings.CheckShowApmUnit;
+        SpeedColoringCheckBox.Content = strings.CheckSpeedColoring;
+        IgnoreRepeatedSameKeyCheckBox.Content = strings.CheckIgnoreRepeatedKey;
+        FontLabelText.Text = strings.LabelHudFont;
+        WindowLabelText.Text = strings.LabelSlidingWindow;
+        ChartSectionTitle.Text = strings.SectionChartModule;
+        SystemSectionTitle.Text = strings.SectionWindowAndSystem;
+        LanguageLabelText.Text = strings.LabelLanguage;
+        SnapToEdgesCheckBox.Content = strings.CheckSnapToEdges;
+        ClickThroughCheckBox.Content = strings.CheckLockClickThrough;
+        AutoStartCheckBox.Content = strings.CheckAutoStart;
+        ResetAppearanceButton.Content = strings.ButtonResetAppearance;
+        ResetPositionButton.Content = strings.ButtonResetPosition;
+        CloseButton.Content = strings.ButtonDone;
+    }
+
+    private void BuildThemeButtons(LocalizedStrings strings)
     {
         ThemeGrid.Children.Clear();
         _themeButtons.Clear();
@@ -56,6 +106,7 @@ public partial class SettingsWindow : Window
 
         foreach (var theme in ThemeCatalog.Themes)
         {
+            var (displayName, description) = LocalizationService.GetThemeText(theme.Id, strings);
             var previewRgb = AppSettings.ParseRgbHexOrFallback(theme.BackgroundHex, (20, 22, 27));
             var previewAlpha = (byte)Math.Round(Math.Clamp(theme.BackgroundOpacity, 0.0, 1.0) * 255.0);
             var borderRgb = AppSettings.ParseRgbHexOrFallback(theme.BorderHex, (255, 255, 255));
@@ -65,6 +116,7 @@ public partial class SettingsWindow : Window
             var previewText = new TextBlock
             {
                 Text = "128 APM",
+                FontFamily = FontCatalog.ResolveOverlayFontFamily(_workingSettings.FontPreset),
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
@@ -109,7 +161,7 @@ public partial class SettingsWindow : Window
 
             var titleText = new TextBlock
             {
-                Text = theme.DisplayName,
+                Text = displayName,
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(241, 245, 249)),
@@ -118,7 +170,7 @@ public partial class SettingsWindow : Window
 
             var descriptionText = new TextBlock
             {
-                Text = theme.Description,
+                Text = description,
                 FontSize = 10.5,
                 Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(148, 163, 184)),
                 Margin = new Thickness(0, 2, 0, 0),
@@ -145,20 +197,20 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void BuildStickerModeRadios()
+    private void BuildStickerModeRadios(LocalizedStrings strings)
     {
         StickerModeGrid.Children.Clear();
         _stickerModeRadios.Clear();
         var radioStyle = (Style)FindResource("SegmentRadioStyle");
 
-        var emojiPreview = AnimatedEmojiRepository.GetStrip(MoodEmojiStage.Furious).PreviewFrame;
-        var flamePreview = AnimatedFlameRepository.GetStrip(FlameTier.Inferno).PreviewFrame;
+        var emojiPreview = AnimatedEmojiRepository.GetSettingsPreviewIcon();
+        var flamePreview = AnimatedFlameRepository.GetSettingsPreviewIcon();
 
         (OverlayStickerMode Mode, string Label, ImageSource? Icon)[] options =
         [
-            (OverlayStickerMode.None, "关闭", null),
-            (OverlayStickerMode.MoodEmoji, "情绪 Emoji", emojiPreview),
-            (OverlayStickerMode.Flame, "动态火焰", flamePreview)
+            (OverlayStickerMode.None, strings.StickerOff, null),
+            (OverlayStickerMode.MoodEmoji, strings.StickerMoodEmoji, emojiPreview),
+            (OverlayStickerMode.Flame, strings.StickerDynamicFlame, flamePreview)
         ];
 
         foreach (var option in options)
@@ -207,7 +259,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void BuildChartModeRadios()
+    private void BuildChartModeRadios(LocalizedStrings strings)
     {
         ChartModeGrid.Children.Clear();
         _chartModeRadios.Clear();
@@ -215,8 +267,8 @@ public partial class SettingsWindow : Window
 
         (OverlayChartMode Mode, string Label)[] options =
         [
-            (OverlayChartMode.None, "关闭"),
-            (OverlayChartMode.Sparkline3h, "3h 峰值折线图")
+            (OverlayChartMode.None, strings.ChartOff),
+            (OverlayChartMode.Sparkline3h, strings.ChartSparkline3h)
         ];
 
         foreach (var option in options)
@@ -257,7 +309,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void BuildSizePresetRadios()
+    private void BuildSizePresetRadios(LocalizedStrings strings)
     {
         SizePresetGrid.Children.Clear();
         _sizeRadios.Clear();
@@ -267,7 +319,7 @@ public partial class SettingsWindow : Window
         {
             var radioButton = new System.Windows.Controls.RadioButton
             {
-                Content = metrics.DisplayName,
+                Content = LocalizationService.GetSizeLabel(metrics.Preset, strings),
                 GroupName = "OverlaySizeGroup",
                 Tag = metrics.Preset,
                 Style = radioStyle,
@@ -280,7 +332,72 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void BuildWindowSecondsRadios()
+    private void BuildFontPresetRadios(LocalizedStrings strings)
+    {
+        FontPresetGrid.Children.Clear();
+        _fontRadios.Clear();
+        var radioStyle = (Style)FindResource("SegmentRadioStyle");
+
+        foreach (var preset in FontCatalog.Presets)
+        {
+            var radioButton = new System.Windows.Controls.RadioButton
+            {
+                Content = LocalizationService.GetFontLabel(preset, strings),
+                FontFamily = FontCatalog.ResolveOverlayFontFamily(preset),
+                GroupName = "OverlayFontGroup",
+                Tag = preset,
+                Style = radioStyle,
+                Margin = new Thickness(3, 0, 3, 0)
+            };
+
+            radioButton.Checked += FontRadio_Checked;
+            _fontRadios[preset] = radioButton;
+            FontPresetGrid.Children.Add(radioButton);
+        }
+    }
+
+    private void BuildLanguageRadios()
+    {
+        LanguageGrid.Children.Clear();
+        _languageRadios.Clear();
+        var radioStyle = (Style)FindResource("SegmentRadioStyle");
+
+        AppLanguage[] languages = [AppLanguage.Auto, AppLanguage.Chinese, AppLanguage.English];
+        foreach (var language in languages)
+        {
+            var radioButton = new System.Windows.Controls.RadioButton
+            {
+                GroupName = "AppLanguageGroup",
+                Tag = language,
+                Style = radioStyle,
+                Margin = new Thickness(3, 0, 3, 0)
+            };
+
+            radioButton.Checked += LanguageRadio_Checked;
+            _languageRadios[language] = radioButton;
+            LanguageGrid.Children.Add(radioButton);
+        }
+    }
+
+    private void UpdateLanguageRadioLabels(LocalizedStrings strings)
+    {
+        if (_languageRadios.TryGetValue(AppLanguage.Auto, out var autoRadio))
+        {
+            autoRadio.Content = strings.LanguageAuto;
+        }
+
+        if (_languageRadios.TryGetValue(AppLanguage.Chinese, out var zhRadio))
+        {
+            zhRadio.Content = strings.LanguageChinese;
+        }
+
+        if (_languageRadios.TryGetValue(AppLanguage.English, out var enRadio))
+        {
+            enRadio.Content = strings.LanguageEnglish;
+        }
+    }
+
+    private void BuildWindowSecondsRadios(LocalizedStrings strings)
     {
         WindowSecondsGrid.Children.Clear();
         _windowRadios.Clear();
@@ -290,7 +407,7 @@ public partial class SettingsWindow : Window
         {
             var radioButton = new System.Windows.Controls.RadioButton
             {
-                Content = $"{seconds} 秒",
+                Content = $"{seconds}{strings.SecondsUnitSuffix}",
                 GroupName = "WindowSecondsGroup",
                 Tag = seconds,
                 Style = radioStyle,
@@ -340,6 +457,16 @@ public partial class SettingsWindow : Window
             if (_sizeRadios.TryGetValue(settings.SizePreset, out var sizeRadio))
             {
                 sizeRadio.IsChecked = true;
+            }
+
+            if (_fontRadios.TryGetValue(settings.FontPreset, out var fontRadio))
+            {
+                fontRadio.IsChecked = true;
+            }
+
+            if (_languageRadios.TryGetValue(settings.Language, out var languageRadio))
+            {
+                languageRadio.IsChecked = true;
             }
 
             if (_windowRadios.TryGetValue(settings.WindowSeconds, out var windowRadio))
@@ -508,6 +635,36 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void FontRadio_Checked(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        if (sender is System.Windows.Controls.RadioButton { Tag: OverlayFontPreset preset })
+        {
+            _workingSettings.FontPreset = preset;
+            NotifySettingsChanged(persist: true);
+        }
+    }
+
+    private void LanguageRadio_Checked(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        if (sender is System.Windows.Controls.RadioButton { Tag: AppLanguage language })
+        {
+            _workingSettings.Language = language;
+            RebuildLocalizedControls(_workingSettings);
+            SyncControlsFromSettings(_workingSettings);
+            NotifySettingsChanged(persist: true);
+        }
+    }
+
     private void StickerModeRadio_Checked(object sender, RoutedEventArgs args)
     {
         if (_isSyncingUi)
@@ -640,6 +797,7 @@ public partial class SettingsWindow : Window
         _workingSettings.BackgroundColorHex = defaultSettings.BackgroundColorHex;
         _workingSettings.BackgroundOpacity = defaultSettings.BackgroundOpacity;
         _workingSettings.SizePreset = defaultSettings.SizePreset;
+        _workingSettings.FontPreset = defaultSettings.FontPreset;
         _workingSettings.StickerMode = defaultSettings.StickerMode;
         _workingSettings.ShowApmNumber = defaultSettings.ShowApmNumber;
         _workingSettings.ShowApmUnit = defaultSettings.ShowApmUnit;

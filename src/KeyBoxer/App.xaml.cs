@@ -1,5 +1,7 @@
 using System.Threading;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using KeyBoxer.Models;
 using KeyBoxer.Services;
 using KeyBoxer.Views;
@@ -22,6 +24,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs args)
     {
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         base.OnStartup(args);
 
         _singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
@@ -131,10 +134,24 @@ public partial class App : System.Windows.Application
         {
             _settingsStore.Save(_settings);
             _settingsWindow = null;
+            TrimInactiveStickerCaches();
         };
 
         _settingsWindow.Show();
         _settingsWindow.Activate();
+    }
+
+    private void TrimInactiveStickerCaches()
+    {
+        if (_settings.StickerMode != OverlayStickerMode.MoodEmoji)
+        {
+            AnimatedEmojiRepository.ReleaseAll();
+        }
+
+        if (_settings.StickerMode != OverlayStickerMode.Flame)
+        {
+            AnimatedFlameRepository.ReleaseAll();
+        }
     }
 
     private void ApplyAndOptionallyPersistSettings(AppSettings updatedSettings, bool persist)

@@ -13,9 +13,15 @@
     <Product>KeyBoxer</Product>
     <Description>Lightweight native Windows keyboard APM desktop overlay with 3h sparkline and animated mood emojis.</Description>
     <RepositoryUrl>https://github.com/moeyui1/keyboxer</RepositoryUrl>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Fonts\*.ttf" />
     <EmbeddedResource Include="Assets\Emojis\*.png" />
     <EmbeddedResource Include="Assets\Emojis\manifest.json" />
     <EmbeddedResource Include="Assets\Flames\*.png" />

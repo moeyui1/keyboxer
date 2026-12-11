@@ -9,13 +9,17 @@ public sealed class TrayManager : IDisposable
     private readonly NotifyIcon _notifyIcon;
     private readonly ContextMenuStrip _contextMenu;
     private readonly Icon _trayIcon;
+    private readonly ToolStripMenuItem _openSettingsItem;
+    private readonly ToolStripMenuItem _stickerMenu;
     private readonly ToolStripMenuItem _stickerNoneItem;
     private readonly ToolStripMenuItem _stickerEmojiItem;
     private readonly ToolStripMenuItem _stickerFlameItem;
     private readonly ToolStripMenuItem _showApmNumberItem;
     private readonly ToolStripMenuItem _chartSparklineItem;
     private readonly ToolStripMenuItem _lockMenuItem;
+    private readonly ToolStripMenuItem _resetPositionItem;
     private readonly ToolStripMenuItem _autoStartMenuItem;
+    private readonly ToolStripMenuItem _exitItem;
     private bool _isDisposed;
 
     public TrayManager()
@@ -23,60 +27,60 @@ public sealed class TrayManager : IDisposable
         _trayIcon = TrayIconFactory.CreateTrayIcon();
         _contextMenu = new ContextMenuStrip();
 
-        var openSettingsItem = new ToolStripMenuItem("外观与设置...");
-        openSettingsItem.Font = new Font(openSettingsItem.Font, System.Drawing.FontStyle.Bold);
-        openSettingsItem.Click += (_, _) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+        _openSettingsItem = new ToolStripMenuItem();
+        _openSettingsItem.Font = new Font(_openSettingsItem.Font, System.Drawing.FontStyle.Bold);
+        _openSettingsItem.Click += (_, _) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
 
-        var stickerMenu = new ToolStripMenuItem("贴图");
-        _stickerNoneItem = new ToolStripMenuItem("关闭");
+        _stickerMenu = new ToolStripMenuItem();
+        _stickerNoneItem = new ToolStripMenuItem();
         _stickerNoneItem.Click += (_, _) => SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.None);
-        _stickerEmojiItem = new ToolStripMenuItem("动态情绪 Emoji");
+        _stickerEmojiItem = new ToolStripMenuItem();
         _stickerEmojiItem.Click += (_, _) => SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.MoodEmoji);
-        _stickerFlameItem = new ToolStripMenuItem("动态火焰（越快火越大）");
+        _stickerFlameItem = new ToolStripMenuItem();
         _stickerFlameItem.Click += (_, _) => SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.Flame);
-        stickerMenu.DropDownItems.Add(_stickerNoneItem);
-        stickerMenu.DropDownItems.Add(_stickerEmojiItem);
-        stickerMenu.DropDownItems.Add(_stickerFlameItem);
+        _stickerMenu.DropDownItems.Add(_stickerNoneItem);
+        _stickerMenu.DropDownItems.Add(_stickerEmojiItem);
+        _stickerMenu.DropDownItems.Add(_stickerFlameItem);
 
-        _showApmNumberItem = new ToolStripMenuItem("显示 APM 数字");
+        _showApmNumberItem = new ToolStripMenuItem();
         _showApmNumberItem.Click += (_, _) => ToggleApmNumberRequested?.Invoke(this, EventArgs.Empty);
 
-        _chartSparklineItem = new ToolStripMenuItem("统计图：3h 峰值折线图");
+        _chartSparklineItem = new ToolStripMenuItem();
         _chartSparklineItem.Click += (_, _) => ToggleChartModeRequested?.Invoke(this, EventArgs.Empty);
 
-        _lockMenuItem = new ToolStripMenuItem("锁定并鼠标穿透");
+        _lockMenuItem = new ToolStripMenuItem();
         _lockMenuItem.Click += (_, _) => ToggleClickThroughRequested?.Invoke(this, EventArgs.Empty);
 
-        var resetPositionItem = new ToolStripMenuItem("重置窗口位置");
-        resetPositionItem.Click += (_, _) => ResetPositionRequested?.Invoke(this, EventArgs.Empty);
+        _resetPositionItem = new ToolStripMenuItem();
+        _resetPositionItem.Click += (_, _) => ResetPositionRequested?.Invoke(this, EventArgs.Empty);
 
-        _autoStartMenuItem = new ToolStripMenuItem("开机自动启动");
+        _autoStartMenuItem = new ToolStripMenuItem();
         _autoStartMenuItem.Click += (_, _) => ToggleAutoStartRequested?.Invoke(this, EventArgs.Empty);
 
-        var exitItem = new ToolStripMenuItem("退出");
-        exitItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
+        _exitItem = new ToolStripMenuItem();
+        _exitItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
-        _contextMenu.Items.Add(openSettingsItem);
+        _contextMenu.Items.Add(_openSettingsItem);
         _contextMenu.Items.Add(new ToolStripSeparator());
-        _contextMenu.Items.Add(stickerMenu);
+        _contextMenu.Items.Add(_stickerMenu);
         _contextMenu.Items.Add(_showApmNumberItem);
         _contextMenu.Items.Add(_chartSparklineItem);
         _contextMenu.Items.Add(new ToolStripSeparator());
         _contextMenu.Items.Add(_lockMenuItem);
-        _contextMenu.Items.Add(resetPositionItem);
+        _contextMenu.Items.Add(_resetPositionItem);
         _contextMenu.Items.Add(_autoStartMenuItem);
         _contextMenu.Items.Add(new ToolStripSeparator());
-        _contextMenu.Items.Add(exitItem);
+        _contextMenu.Items.Add(_exitItem);
 
         _notifyIcon = new NotifyIcon
         {
             Icon = _trayIcon,
-            Text = "KeyBoxer - 极简键盘 APM",
             ContextMenuStrip = _contextMenu,
             Visible = true
         };
 
         _notifyIcon.DoubleClick += (_, _) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+        ApplyLocalization(LocalizationService.GetStrings(AppLanguage.Auto));
     }
 
     public event EventHandler? OpenSettingsRequested;
@@ -95,6 +99,8 @@ public sealed class TrayManager : IDisposable
             return;
         }
 
+        ApplyLocalization(LocalizationService.GetStrings(settings.Language));
+
         _stickerNoneItem.Checked = settings.StickerMode == OverlayStickerMode.None;
         _stickerEmojiItem.Checked = settings.StickerMode == OverlayStickerMode.MoodEmoji;
         _stickerFlameItem.Checked = settings.StickerMode == OverlayStickerMode.Flame;
@@ -102,6 +108,22 @@ public sealed class TrayManager : IDisposable
         _chartSparklineItem.Checked = settings.ChartMode == OverlayChartMode.Sparkline3h;
         _lockMenuItem.Checked = settings.IsClickThroughLocked;
         _autoStartMenuItem.Checked = settings.AutoStartEnabled;
+    }
+
+    private void ApplyLocalization(LocalizedStrings strings)
+    {
+        _notifyIcon.Text = strings.TrayTooltip;
+        _openSettingsItem.Text = strings.MenuOpenSettings;
+        _stickerMenu.Text = strings.MenuSticker;
+        _stickerNoneItem.Text = strings.MenuOff;
+        _stickerEmojiItem.Text = strings.MenuMoodEmoji;
+        _stickerFlameItem.Text = strings.MenuDynamicFlame;
+        _showApmNumberItem.Text = strings.MenuShowApmNumber;
+        _chartSparklineItem.Text = strings.MenuChartSparkline;
+        _lockMenuItem.Text = strings.MenuLockClickThrough;
+        _resetPositionItem.Text = strings.MenuResetPosition;
+        _autoStartMenuItem.Text = strings.MenuAutoStart;
+        _exitItem.Text = strings.MenuExit;
     }
 
     public void Dispose()

@@ -30,11 +30,12 @@
                 <ContextMenu x:Name="OverlayContextMenu"
                              Opened="OverlayContextMenu_Opened"
                              Closed="OverlayContextMenu_Closed">
-                    <MenuItem Header="外观与设置..."
+                    <MenuItem x:Name="OpenSettingsMenuItem"
+                              Header="外观与设置..."
                               FontWeight="SemiBold"
                               Click="OpenSettingsMenuItem_Click" />
                     <Separator />
-                    <MenuItem Header="贴图">
+                    <MenuItem x:Name="StickerMenuHeader" Header="贴图">
                         <MenuItem x:Name="StickerNoneMenuItem"
                                   Header="关闭"
                                   IsCheckable="True"
@@ -61,14 +62,16 @@
                               Header="锁定并鼠标穿透"
                               IsCheckable="True"
                               Click="ToggleLockMenuItem_Click" />
-                    <MenuItem Header="重置窗口位置"
+                    <MenuItem x:Name="ResetPositionMenuItem"
+                              Header="重置窗口位置"
                               Click="ResetPositionMenuItem_Click" />
                     <MenuItem x:Name="AutoStartMenuItem"
                               Header="开机自动启动"
                               IsCheckable="True"
                               Click="ToggleAutoStartMenuItem_Click" />
                     <Separator />
-                    <MenuItem Header="退出"
+                    <MenuItem x:Name="ExitMenuItem"
+                              Header="退出"
                               Click="ExitMenuItem_Click" />
                 </ContextMenu>
             </Border.ContextMenu>
@@ -94,81 +97,85 @@
                     </Image.RenderTransform>
                 </Image>
 
-                <StackPanel x:Name="ApmNumberPanel"
+                <StackPanel x:Name="HudMetricsPanel"
                             Orientation="Horizontal"
-                            VerticalAlignment="Center"
-                            Margin="0,-1.5,0,1.5">
-                    <TextBlock x:Name="ApmTextBlock"
-                               Text="0"
-                               FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI"
-                               FontSize="22"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Bottom"
-                               TextAlignment="Right"
-                               Typography.NumeralAlignment="Tabular" />
-                    <TextBlock x:Name="ApmUnitTextBlock"
-                               Text="APM"
-                               FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
-                               FontSize="10"
-                               FontWeight="SemiBold"
-                               Opacity="0.72"
-                               Margin="4,0,0,2"
-                               VerticalAlignment="Bottom" />
-                </StackPanel>
+                            VerticalAlignment="Center">
+                    <StackPanel x:Name="ApmNumberPanel"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="0,-1,0,1">
+                        <TextBlock x:Name="ApmTextBlock"
+                                   Text="0"
+                                   FontFamily="/KeyBoxer;component/Assets/Fonts/#Outfit, Segoe UI Variable Display, Microsoft YaHei UI"
+                                   FontSize="22"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Bottom"
+                                   TextAlignment="Right"
+                                   Typography.NumeralAlignment="Tabular" />
+                        <TextBlock x:Name="ApmUnitTextBlock"
+                                   Text="APM"
+                                   FontFamily="/KeyBoxer;component/Assets/Fonts/#Outfit, Segoe UI Variable Text, Microsoft YaHei UI"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Opacity="0.72"
+                                   Margin="4,0,0,2.5"
+                                   VerticalAlignment="Bottom" />
+                    </StackPanel>
 
-                <StackPanel x:Name="StandardChartPanel"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Center"
-                            Visibility="Collapsed">
-                    <Border x:Name="ChartDivider"
-                            Width="1"
-                            Margin="9,2,9,2"
-                            Opacity="0.34"
-                            VerticalAlignment="Stretch" />
+                    <StackPanel x:Name="StandardChartPanel"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                        <Border x:Name="ChartDivider"
+                                Width="1"
+                                Margin="9,2,9,2"
+                                Opacity="0.34"
+                                VerticalAlignment="Stretch" />
 
-                    <StackPanel Orientation="Vertical" VerticalAlignment="Center">
-                        <Grid Margin="0,0,0,1">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="PeakLabelTextBlock"
-                                       Grid.Column="0"
-                                       Text="3h"
-                                       FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
-                                       FontSize="9.5"
-                                       FontWeight="Medium"
-                                       Opacity="0.72" />
-                            <TextBlock x:Name="PeakApmTextBlock"
-                                       Grid.Column="2"
-                                       Text="0"
-                                       FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI"
-                                       FontSize="9.5"
-                                       FontWeight="SemiBold"
-                                       Opacity="0.92"
-                                       Typography.NumeralAlignment="Tabular" />
-                        </Grid>
+                        <StackPanel Orientation="Vertical" VerticalAlignment="Center">
+                            <Grid Margin="0,0,0,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="PeakLabelTextBlock"
+                                           Grid.Column="0"
+                                           Text="3h"
+                                           FontFamily="/KeyBoxer;component/Assets/Fonts/#Outfit, Segoe UI Variable Text, Microsoft YaHei UI"
+                                           FontSize="9.5"
+                                           FontWeight="Medium"
+                                           Opacity="0.72" />
+                                <TextBlock x:Name="PeakApmTextBlock"
+                                           Grid.Column="2"
+                                           Text="0"
+                                           FontFamily="/KeyBoxer;component/Assets/Fonts/#Outfit, Segoe UI Variable Display, Microsoft YaHei UI"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           Opacity="0.92"
+                                           Typography.NumeralAlignment="Tabular" />
+                            </Grid>
 
-                        <Canvas x:Name="SparklineCanvas"
-                                Width="82"
-                                Height="20"
-                                ClipToBounds="False">
-                            <Line x:Name="SparklineBaseline"
-                                  StrokeThickness="1"
-                                  Opacity="0.28" />
-                            <Polygon x:Name="SparklineFill"
-                                     Opacity="0.24" />
-                            <Polyline x:Name="SparklineLine"
-                                      StrokeThickness="1.8"
-                                      StrokeLineJoin="Round"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round" />
-                            <Ellipse x:Name="SparklinePeakDot"
-                                     Width="5"
-                                     Height="5"
-                                     Visibility="Collapsed" />
-                        </Canvas>
+                            <Canvas x:Name="SparklineCanvas"
+                                    Width="82"
+                                    Height="20"
+                                    ClipToBounds="False">
+                                <Line x:Name="SparklineBaseline"
+                                      StrokeThickness="1"
+                                      Opacity="0.28" />
+                                <Polygon x:Name="SparklineFill"
+                                         Opacity="0.24" />
+                                <Polyline x:Name="SparklineLine"
+                                          StrokeThickness="1.8"
+                                          StrokeLineJoin="Round"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round" />
+                                <Ellipse x:Name="SparklinePeakDot"
+                                         Width="5"
+                                         Height="5"
+                                         Visibility="Collapsed" />
+                            </Canvas>
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </StackPanel>

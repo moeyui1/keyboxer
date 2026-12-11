@@ -26,6 +26,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(0.60, settings.BackgroundOpacity, precision: 5);
         Assert.Equal(10, settings.WindowSeconds);
         Assert.Equal(OverlaySizePreset.Medium, settings.SizePreset);
+        Assert.Equal(OverlayFontPreset.Outfit, settings.FontPreset);
+        Assert.Equal(AppLanguage.Auto, settings.Language);
         Assert.Equal(OverlayStickerMode.None, settings.StickerMode);
         Assert.True(settings.ShowApmNumber);
         Assert.True(settings.ShowApmUnit);
@@ -50,6 +52,8 @@ public sealed class SettingsStoreTests : IDisposable
             BackgroundColorHex = "1e293b",
             BackgroundOpacity = 0.65,
             SizePreset = OverlaySizePreset.Large,
+            FontPreset = OverlayFontPreset.ChakraPetch,
+            Language = AppLanguage.English,
             StickerMode = OverlayStickerMode.Flame,
             ShowApmNumber = false,
             ShowApmUnit = false,
@@ -71,6 +75,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("#1E293B", loaded.BackgroundColorHex);
         Assert.Equal(0.65, loaded.BackgroundOpacity, precision: 5);
         Assert.Equal(OverlaySizePreset.Large, loaded.SizePreset);
+        Assert.Equal(OverlayFontPreset.ChakraPetch, loaded.FontPreset);
+        Assert.Equal(AppLanguage.English, loaded.Language);
         Assert.Equal(OverlayStickerMode.Flame, loaded.StickerMode);
         Assert.False(loaded.ShowApmNumber);
         Assert.False(loaded.ShowApmUnit);

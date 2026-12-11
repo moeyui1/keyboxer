@@ -18,7 +18,23 @@ public static class AnimatedFlameRepository
 
     private static readonly object SyncRoot = new();
     private static readonly Dictionary<FlameTier, AnimatedEmojiStrip> StripCache = new();
+    private static ImageSource? _cachedPreviewIcon;
     private static FlameManifest? _manifest;
+
+    public static ImageSource? GetSettingsPreviewIcon()
+    {
+        lock (SyncRoot)
+        {
+            if (_cachedPreviewIcon is not null)
+            {
+                return _cachedPreviewIcon;
+            }
+
+            var strip = LoadStripLocked(FlameTier.Inferno);
+            _cachedPreviewIcon = AnimatedEmojiRepository.DetachSingleFrame(strip.PreviewFrame);
+            return _cachedPreviewIcon;
+        }
+    }
 
     public static AnimatedEmojiStrip GetStrip(FlameTier tier)
     {
@@ -32,6 +48,14 @@ public static class AnimatedFlameRepository
             var loaded = LoadStripLocked(tier);
             StripCache[tier] = loaded;
             return loaded;
+        }
+    }
+
+    public static void ReleaseAll()
+    {
+        lock (SyncRoot)
+        {
+            StripCache.Clear();
         }
     }
 

@@ -22,8 +22,8 @@ public static class ThemeCatalog
             BorderOpacity: 0.14,
             BorderThickness: 1.0,
             TextShadowHex: "#000000",
-            TextShadowOpacity: 0.25,
-            TextShadowBlurRadius: 4.0),
+            TextShadowOpacity: 0.0,
+            TextShadowBlurRadius: 0.0),
         new ThemePreset(
             Id: MinimalTransparentId,
             DisplayName: "Transparent 纯净透明",
@@ -61,8 +61,8 @@ public static class ThemeCatalog
             BorderOpacity: 0.40,
             BorderThickness: 1.0,
             TextShadowHex: "#22F5C8",
-            TextShadowOpacity: 0.45,
-            TextShadowBlurRadius: 8.0)
+            TextShadowOpacity: 0.0,
+            TextShadowBlurRadius: 0.0)
     ];
 
     public static readonly IReadOnlyList<OverlaySizeMetrics> SizePresets =

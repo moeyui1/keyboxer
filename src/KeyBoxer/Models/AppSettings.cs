@@ -13,6 +13,8 @@ public sealed class AppSettings
     public string BackgroundColorHex { get; set; } = "#14161B";
     public double BackgroundOpacity { get; set; } = DefaultBackgroundOpacity;
     public OverlaySizePreset SizePreset { get; set; } = OverlaySizePreset.Medium;
+    public OverlayFontPreset FontPreset { get; set; } = OverlayFontPreset.Outfit;
+    public AppLanguage Language { get; set; } = AppLanguage.Auto;
     public OverlayStickerMode StickerMode { get; set; } = OverlayStickerMode.None;
     public bool ShowApmNumber { get; set; } = true;
     public bool ShowApmUnit { get; set; } = true;
@@ -43,6 +45,8 @@ public sealed class AppSettings
             BackgroundColorHex = defaultTheme.BackgroundHex,
             BackgroundOpacity = defaultTheme.BackgroundOpacity,
             SizePreset = OverlaySizePreset.Medium,
+            FontPreset = OverlayFontPreset.Outfit,
+            Language = AppLanguage.Auto,
             StickerMode = OverlayStickerMode.None,
             ShowApmNumber = true,
             ShowApmUnit = true,
@@ -66,6 +70,8 @@ public sealed class AppSettings
             BackgroundColorHex = BackgroundColorHex,
             BackgroundOpacity = BackgroundOpacity,
             SizePreset = SizePreset,
+            FontPreset = FontPreset,
+            Language = Language,
             StickerMode = StickerMode,
             ShowApmNumber = ShowApmNumber,
             ShowApmUnit = ShowApmUnit,
@@ -131,6 +137,16 @@ public sealed class AppSettings
         if (!Enum.IsDefined(SizePreset))
         {
             SizePreset = OverlaySizePreset.Medium;
+        }
+
+        if (!Enum.IsDefined(FontPreset))
+        {
+            FontPreset = OverlayFontPreset.Outfit;
+        }
+
+        if (!Enum.IsDefined(Language))
+        {
+            Language = AppLanguage.Auto;
         }
 
         if (!Enum.IsDefined(StickerMode))

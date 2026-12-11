@@ -20,6 +20,8 @@ namespace KeyBoxer.Views;
 public partial class OverlayWindow : Window
 {
     private static readonly TimeSpan PeakHistorySaveInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ActiveRefreshInterval = TimeSpan.FromMilliseconds(33);
+    private static readonly TimeSpan IdleStickerRefreshInterval = TimeSpan.FromMilliseconds(50);
 
     private readonly Stopwatch _monotonicClock = Stopwatch.StartNew();
     private readonly KeyRepeatFilter _repeatFilter = new();
@@ -71,7 +73,7 @@ public partial class OverlayWindow : Window
 
         _refreshTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
-            Interval = TimeSpan.FromMilliseconds(33)
+            Interval = ActiveRefreshInterval
         };
         _refreshTimer.Tick += RefreshTimer_Tick;
 
@@ -117,13 +119,17 @@ public partial class OverlayWindow : Window
             backgroundAlpha = 1;
         }
 
-        CapsuleBorder.Background = new SolidColorBrush(
+        var backgroundBrush = new SolidColorBrush(
             System.Windows.Media.Color.FromArgb(backgroundAlpha, backgroundRgb.Red, backgroundRgb.Green, backgroundRgb.Blue));
+        backgroundBrush.Freeze();
+        CapsuleBorder.Background = backgroundBrush;
 
         var borderRgb = AppSettings.ParseRgbHexOrFallback(_currentTheme.BorderHex, (255, 255, 255));
         var borderAlpha = (byte)Math.Round(Math.Clamp(_currentTheme.BorderOpacity, 0.0, 1.0) * 255.0);
-        CapsuleBorder.BorderBrush = new SolidColorBrush(
+        var borderBrush = new SolidColorBrush(
             System.Windows.Media.Color.FromArgb(borderAlpha, borderRgb.Red, borderRgb.Green, borderRgb.Blue));
+        borderBrush.Freeze();
+        CapsuleBorder.BorderBrush = borderBrush;
         CapsuleBorder.BorderThickness = new Thickness(_currentTheme.BorderThickness);
 
         CapsuleBorder.Padding = new Thickness(
@@ -139,6 +145,11 @@ public partial class OverlayWindow : Window
 
         ApmTextBlock.FontSize = _currentSizeMetrics.FontSize;
         ApmUnitTextBlock.FontSize = _currentSizeMetrics.UnitFontSize;
+        var hudFontFamily = FontCatalog.ResolveOverlayFontFamily(_currentSettings.FontPreset);
+        ApmTextBlock.FontFamily = hudFontFamily;
+        ApmUnitTextBlock.FontFamily = hudFontFamily;
+        PeakLabelTextBlock.FontFamily = hudFontFamily;
+        PeakApmTextBlock.FontFamily = hudFontFamily;
         ApmUnitTextBlock.Margin = new Thickness(
             _currentSizeMetrics.Preset == OverlaySizePreset.Small ? 3.0 : 4.0,
             0.0,
@@ -177,6 +188,16 @@ public partial class OverlayWindow : Window
             _lastStickerFrameIndex = -1;
         }
 
+        if (_currentSettings.StickerMode != OverlayStickerMode.MoodEmoji)
+        {
+            AnimatedEmojiRepository.ReleaseAll();
+        }
+
+        if (_currentSettings.StickerMode != OverlayStickerMode.Flame)
+        {
+            AnimatedFlameRepository.ReleaseAll();
+        }
+
         StandardChartPanel.Visibility = hasChart ? Visibility.Visible : Visibility.Collapsed;
         ChartDivider.Visibility = hasChart && (hasSticker || hasNumber)
             ? Visibility.Visible
@@ -197,12 +218,15 @@ public partial class OverlayWindow : Window
                 ShadowDepth = 0.0,
                 RenderingBias = RenderingBias.Quality
             };
-            OverlayContentPanel.Effect = shadowEffect;
+            shadowEffect.Freeze();
+            HudMetricsPanel.Effect = shadowEffect;
         }
         else
         {
-            OverlayContentPanel.Effect = null;
+            HudMetricsPanel.Effect = null;
         }
+
+        ApplyContextMenuLocalization(LocalizationService.GetStrings(_currentSettings.Language));
 
         StickerNoneMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.None;
         StickerEmojiMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.MoodEmoji;
@@ -221,11 +245,27 @@ public partial class OverlayWindow : Window
         RenderPeakSparkline(DateTimeOffset.UtcNow);
 
         ApplyWindowClickThroughStyle(_currentSettings.IsClickThroughLocked);
+        UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
 
         if (_isPositionInitialized)
         {
             Dispatcher.BeginInvoke(() => ClampCurrentPosition(persistIfMoved: false), DispatcherPriority.Loaded);
         }
+    }
+
+    private void ApplyContextMenuLocalization(LocalizedStrings strings)
+    {
+        OpenSettingsMenuItem.Header = strings.MenuOpenSettings;
+        StickerMenuHeader.Header = strings.MenuSticker;
+        StickerNoneMenuItem.Header = strings.MenuOff;
+        StickerEmojiMenuItem.Header = strings.MenuMoodEmoji;
+        StickerFlameMenuItem.Header = strings.MenuDynamicFlame;
+        ShowApmNumberMenuItem.Header = strings.MenuShowApmNumber;
+        ChartSparklineMenuItem.Header = strings.MenuChartSparkline;
+        LockMenuItem.Header = strings.MenuLockClickThrough;
+        ResetPositionMenuItem.Header = strings.MenuResetPosition;
+        AutoStartMenuItem.Header = strings.MenuAutoStart;
+        ExitMenuItem.Header = strings.MenuExit;
     }
 
     public void ResetToDefaultPosition()
@@ -310,7 +350,7 @@ public partial class OverlayWindow : Window
     {
         ApplyInitialPosition();
         _isPositionInitialized = true;
-        _refreshTimer.Start();
+        UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
         _topmostTimer.Start();
         AssertTopMost();
     }
@@ -329,6 +369,7 @@ public partial class OverlayWindow : Window
         if (_repeatFilter.ProcessEvent(keyEvent, now))
         {
             _apmCalculator.RecordKeyPress(now);
+            EnsureActiveRefreshTimerRunning();
         }
     }
 
@@ -383,6 +424,58 @@ public partial class OverlayWindow : Window
             _peakHistoryStore.Save(_peakHistory, nowUtc);
             _lastPeakSaveUtc = nowUtc;
             _isPeakHistoryDirty = false;
+        }
+
+        UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
+    }
+
+    private void EnsureActiveRefreshTimerRunning()
+    {
+        if (_refreshTimer.Interval != ActiveRefreshInterval)
+        {
+            _refreshTimer.Interval = ActiveRefreshInterval;
+        }
+
+        if (!_refreshTimer.IsEnabled)
+        {
+            _lastFrameTickTime = _monotonicClock.Elapsed;
+            _refreshTimer.Start();
+        }
+    }
+
+    private void UpdateRefreshTimerSchedule(int displayedApm, double rawApm)
+    {
+        if (!_isPositionInitialized)
+        {
+            return;
+        }
+
+        var isTypingOrDecaying = displayedApm > 0 || rawApm > 0.0 || _apmCalculator.DisplayedApm > 0.01;
+        if (isTypingOrDecaying)
+        {
+            EnsureActiveRefreshTimerRunning();
+            return;
+        }
+
+        if (_currentSettings.StickerMode == OverlayStickerMode.None)
+        {
+            if (_refreshTimer.IsEnabled)
+            {
+                _refreshTimer.Stop();
+            }
+
+            return;
+        }
+
+        if (_refreshTimer.Interval != IdleStickerRefreshInterval)
+        {
+            _refreshTimer.Interval = IdleStickerRefreshInterval;
+        }
+
+        if (!_refreshTimer.IsEnabled)
+        {
+            _lastFrameTickTime = _monotonicClock.Elapsed;
+            _refreshTimer.Start();
         }
     }
 
@@ -651,6 +744,26 @@ public partial class OverlayWindow : Window
 
     private void TopmostTimer_Tick(object? sender, EventArgs args)
     {
+        if (!_refreshTimer.IsEnabled)
+        {
+            var nowUtc = DateTimeOffset.UtcNow;
+            if (_currentSettings.ChartMode != OverlayChartMode.None)
+            {
+                var currentBucketUtc = HourlyPeakHistory.TruncateToBucket(nowUtc);
+                if (currentBucketUtc != _lastChartBucketUtc)
+                {
+                    RenderPeakSparkline(nowUtc);
+                }
+            }
+
+            if (_isPeakHistoryDirty && nowUtc - _lastPeakSaveUtc >= PeakHistorySaveInterval)
+            {
+                _peakHistoryStore.Save(_peakHistory, nowUtc);
+                _lastPeakSaveUtc = nowUtc;
+                _isPeakHistoryDirty = false;
+            }
+        }
+
         if (_isDragging || _isContextMenuOpen)
         {
             return;

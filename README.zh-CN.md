@@ -30,6 +30,8 @@
 - **灵敏顺滑的实时 APM** — 支持 `5 / 10 / 30 / 60` 秒滑动窗口（默认 `10` 秒），`30Hz` 指数平滑阻尼刷新，等宽数字显示并可独立开关 `APM` 单位。
 - **过去 3 小时峰值折线图** — 每 5 分钟采样一个峰值桶（共 36 点），实时绘制 3 小时内的最高 APM 趋势并持久化保存。
 - **自适应速度变色** — 按输入阈值（`80 / 160 / 240+ APM`）自动变色，并根据背景明暗自动匹配高对比色板，深浅主题都清晰锐利。
+- **内嵌高颜值字体与中英双语界面** — 内置 `Outfit`、`JetBrains Mono`、`Chakra Petch` 三款 SIL OFL 开源数字字体，支持在设置内实时切换 **跟随系统 / 简体中文 / English**（无需重启，托盘与右键菜单同步切换）。
+- **极致轻量化性能** — 透明叠加层启用纯软件合成（`RenderMode.SoftwareOnly`）彻底消除上百 MB 显卡 D3D9 驱动内存占用，搭配自适应休眠降帧（无贴图空闲 `0%` CPU、贴图待机 `20fps`、输入满帧 `30fps`）与低内存 GC 调优。
 - **原生 Windows 桌面体验** — 始终置顶且不抢占前台焦点、不出现在任务栏与 `Alt+Tab`（`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`）；支持拖动贴边自动吸附、多屏防丢失钳位、锁定鼠标穿透、托盘常驻与开机自启。
 
 ---
@@ -105,3 +107,4 @@ dotnet build KeyBoxer.sln -c Release
 
 - 本项目采用 [MIT License](LICENSE) 开源。
 - 动态表情资源衍生自 [Google Noto Animated Emoji](https://googlefonts.github.io/noto-emoji-animation/)，遵循 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可协议。
+- 内嵌数字字体（`Outfit`、`JetBrains Mono`、`Chakra Petch`）均遵循 [SIL Open Font License 1.1](https://openfontlicense.org/) 开源许可协议。

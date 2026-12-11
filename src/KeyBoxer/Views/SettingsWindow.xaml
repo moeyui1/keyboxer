@@ -9,7 +9,7 @@
         WindowStartupLocation="CenterScreen"
         Background="#13161C"
         Foreground="#F1F5F9"
-        FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
+        FontFamily="/KeyBoxer;component/Assets/Fonts/#Outfit, Segoe UI Variable Text, Microsoft YaHei UI"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
     <Window.Resources>
@@ -185,11 +185,13 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="18,16,18,16">
             <StackPanel Margin="0,0,0,12">
-                <TextBlock Text="KeyBoxer 外观与设置"
+                <TextBlock x:Name="HeaderTitleText"
+                           Text="KeyBoxer 外观与设置"
                            FontSize="18"
                            FontWeight="SemiBold"
                            Foreground="#F8FAFC" />
-                <TextBlock Text="修改实时生效于顶部悬浮窗 · 仅统计按键频率，不记录任何输入内容"
+                <TextBlock x:Name="HeaderSubtitleText"
+                           Text="修改实时生效于悬浮窗 · 仅统计按键频率，不记录任何输入内容"
                            FontSize="12"
                            Foreground="#94A3B8"
                            Margin="0,3,0,0" />
@@ -197,14 +199,14 @@
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="内置配色主题" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="ThemesSectionTitle" Text="内置配色主题" Style="{StaticResource SectionTitleStyle}" />
                     <UniformGrid x:Name="ThemeGrid" Columns="2" />
                 </StackPanel>
             </Border>
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="背景色、透明度与整体尺寸" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="BackgroundSectionTitle" Text="背景色、透明度与整体尺寸" Style="{StaticResource SectionTitleStyle}" />
 
                     <WrapPanel x:Name="SwatchPanel" Margin="0,0,0,10" />
 
@@ -229,7 +231,7 @@
                                  Height="30"
                                  VerticalContentAlignment="Center"
                                  Padding="8,0"
-                                 FontFamily="Consolas, Segoe UI"
+                             FontFamily="/KeyBoxer;component/Assets/Fonts/#JetBrains Mono, Consolas, Segoe UI"
                                  FontSize="13"
                                  Background="#12151C"
                                  Foreground="#F8FAFC"
@@ -239,7 +241,8 @@
                                  TextChanged="HexColorTextBox_TextChanged"
                                  LostFocus="HexColorTextBox_LostFocus" />
 
-                        <Button Grid.Column="2"
+                        <Button x:Name="ColorPickerButton"
+                                Grid.Column="2"
                                 Content="取色器..."
                                 Margin="10,0,0,0"
                                 Style="{StaticResource ActionButtonStyle}"
@@ -253,7 +256,8 @@
                             <ColumnDefinition Width="46" />
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Column="0"
+                        <TextBlock x:Name="OpacityLabelText"
+                                   Grid.Column="0"
                                    Text="背景透明度"
                                    VerticalAlignment="Center"
                                    Foreground="#CBD5E1"
@@ -274,7 +278,7 @@
                                    HorizontalAlignment="Right"
                                    VerticalAlignment="Center"
                                    Foreground="#E2E8F0"
-                                   FontFamily="Consolas, Segoe UI" />
+                                   FontFamily="/KeyBoxer;component/Assets/Fonts/#JetBrains Mono, Consolas, Segoe UI" />
                     </Grid>
 
                     <Grid>
@@ -282,7 +286,8 @@
                             <ColumnDefinition Width="74" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0"
+                        <TextBlock x:Name="SizeLabelText"
+                                   Grid.Column="0"
                                    Text="整体尺寸"
                                    VerticalAlignment="Center"
                                    Foreground="#CBD5E1" />
@@ -293,9 +298,10 @@
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="1. 贴图模块（独立开关与动图主题）" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="StickerSectionTitle" Text="1. 贴图模块（独立开关与动图主题）" Style="{StaticResource SectionTitleStyle}" />
                     <UniformGrid x:Name="StickerModeGrid" Columns="3" />
-                    <TextBlock Text="情绪 Emoji 越快越愤怒 · 动态火焰随手速持续增大并加速燃烧"
+                    <TextBlock x:Name="StickerHintText"
+                               Text="情绪 Emoji 越快越愤怒 · 动态火焰待机余烬冒烟，越快火越大"
                                FontSize="11"
                                Foreground="#94A3B8"
                                Margin="3,7,0,0" />
@@ -304,7 +310,7 @@
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="2. APM 数字模块" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="NumberSectionTitle" Text="2. APM 数字模块" Style="{StaticResource SectionTitleStyle}" />
 
                     <UniformGrid Columns="2" Margin="0,0,0,7">
                         <CheckBox x:Name="ShowApmNumberCheckBox"
@@ -332,12 +338,26 @@
                               Checked="IgnoreRepeatedSameKeyCheckBox_Changed"
                               Unchecked="IgnoreRepeatedSameKeyCheckBox_Changed" />
 
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="FontLabelText"
+                                   Grid.Column="0"
+                                   Text="数字字体"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CBD5E1" />
+                        <UniformGrid x:Name="FontPresetGrid" Grid.Column="1" Columns="3" />
+                    </Grid>
+
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="74" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0"
+                        <TextBlock x:Name="WindowLabelText"
+                                   Grid.Column="0"
                                    Text="滑动窗口"
                                    VerticalAlignment="Center"
                                    Foreground="#CBD5E1" />
@@ -348,14 +368,28 @@
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="3. 统计图模块" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="ChartSectionTitle" Text="3. 统计图模块" Style="{StaticResource SectionTitleStyle}" />
                     <UniformGrid x:Name="ChartModeGrid" Columns="2" />
                 </StackPanel>
             </Border>
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="窗口交互与系统" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="SystemSectionTitle" Text="窗口交互与系统" Style="{StaticResource SectionTitleStyle}" />
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="LanguageLabelText"
+                                   Grid.Column="0"
+                                   Text="界面语言"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CBD5E1" />
+                        <UniformGrid x:Name="LanguageGrid" Grid.Column="1" Columns="3" />
+                    </Grid>
+
                     <CheckBox x:Name="SnapToEdgesCheckBox"
                               Content="拖动到屏幕边缘时自动吸附"
                               Foreground="#E2E8F0"
@@ -384,16 +418,19 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Column="0"
+                <Button x:Name="ResetAppearanceButton"
+                        Grid.Column="0"
                         Content="恢复默认外观"
                         Style="{StaticResource ActionButtonStyle}"
                         Click="ResetAppearanceButton_Click" />
-                <Button Grid.Column="1"
+                <Button x:Name="ResetPositionButton"
+                        Grid.Column="1"
                         Content="重置窗口位置"
                         Margin="8,0,0,0"
                         Style="{StaticResource ActionButtonStyle}"
                         Click="ResetPositionButton_Click" />
-                <Button Grid.Column="3"
+                <Button x:Name="CloseButton"
+                        Grid.Column="3"
                         Content="完成"
                         MinWidth="78"
                         Style="{StaticResource PrimaryButtonStyle}"
