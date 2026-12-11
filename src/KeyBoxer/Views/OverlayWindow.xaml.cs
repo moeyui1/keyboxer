@@ -22,6 +22,8 @@ public partial class OverlayWindow : Window
     private static readonly TimeSpan PeakHistorySaveInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ActiveRefreshInterval = TimeSpan.FromMilliseconds(33);
     private static readonly TimeSpan IdleStickerRefreshInterval = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan BackgroundCheckInterval = TimeSpan.FromMilliseconds(500);
+    private const int TopmostAssertEveryNTicks = 4;
 
     private readonly Stopwatch _monotonicClock = Stopwatch.StartNew();
     private readonly KeyRepeatFilter _repeatFilter = new();
@@ -32,6 +34,7 @@ public partial class OverlayWindow : Window
     private readonly DispatcherTimer _topmostTimer;
 
     private RawKeyboardListener? _keyboardListener;
+    private ForegroundWindowMonitor? _foregroundMonitor;
     private HwndSource? _hwndSource;
     private IntPtr _windowHandle;
     private AppSettings _currentSettings;
@@ -54,6 +57,8 @@ public partial class OverlayWindow : Window
     private bool _isDragging;
     private bool _isContextMenuOpen;
     private bool _isPositionInitialized;
+    private bool _isHiddenForFullscreen;
+    private int _topmostTickCounter;
     private System.Windows.Point _dragStartCursorScreenPx;
     private WindowPoint _dragStartWindowPosition;
     private IReadOnlyList<ScreenRect> _dragWorkAreas = [];
@@ -79,7 +84,7 @@ public partial class OverlayWindow : Window
 
         _topmostTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromSeconds(2)
+            Interval = BackgroundCheckInterval
         };
         _topmostTimer.Tick += TopmostTimer_Tick;
 
@@ -246,6 +251,7 @@ public partial class OverlayWindow : Window
 
         ApplyWindowClickThroughStyle(_currentSettings.IsClickThroughLocked);
         UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
+        UpdateFullscreenVisibility();
 
         if (_isPositionInitialized)
         {
@@ -282,6 +288,7 @@ public partial class OverlayWindow : Window
         Left = windowPoint.Left;
         Top = windowPoint.Top;
         PositionCommitted?.Invoke(this, windowPoint);
+        UpdateFullscreenVisibility();
     }
 
     protected override void OnSourceInitialized(EventArgs args)
@@ -305,6 +312,7 @@ public partial class OverlayWindow : Window
                 _hwndSource = hwndSource;
                 _hwndSource.AddHook(WindowMessageHook);
                 _keyboardListener = new RawKeyboardListener(hwndSource, HandleRawKeyEvent);
+                _foregroundMonitor = new ForegroundWindowMonitor(OnForegroundWindowChanged);
             }
         }
     }
@@ -323,6 +331,8 @@ public partial class OverlayWindow : Window
 
         _keyboardListener?.Dispose();
         _keyboardListener = null;
+        _foregroundMonitor?.Dispose();
+        _foregroundMonitor = null;
 
         if (_isPeakHistoryDirty)
         {
@@ -350,9 +360,13 @@ public partial class OverlayWindow : Window
     {
         ApplyInitialPosition();
         _isPositionInitialized = true;
+        UpdateFullscreenVisibility();
         UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
         _topmostTimer.Start();
-        AssertTopMost();
+        if (!_isHiddenForFullscreen)
+        {
+            AssertTopMost();
+        }
     }
 
     private void OverlayWindow_SizeChanged(object sender, SizeChangedEventArgs args)
@@ -369,7 +383,18 @@ public partial class OverlayWindow : Window
         if (_repeatFilter.ProcessEvent(keyEvent, now))
         {
             _apmCalculator.RecordKeyPress(now);
-            EnsureActiveRefreshTimerRunning();
+            if (_isHiddenForFullscreen)
+            {
+                var displayedApm = _apmCalculator.Update(now);
+                if (_peakHistory.RecordApm(displayedApm, DateTimeOffset.UtcNow))
+                {
+                    _isPeakHistoryDirty = true;
+                }
+            }
+            else
+            {
+                EnsureActiveRefreshTimerRunning();
+            }
         }
     }
 
@@ -445,8 +470,13 @@ public partial class OverlayWindow : Window
 
     private void UpdateRefreshTimerSchedule(int displayedApm, double rawApm)
     {
-        if (!_isPositionInitialized)
+        if (!_isPositionInitialized || _isHiddenForFullscreen)
         {
+            if (_refreshTimer.IsEnabled)
+            {
+                _refreshTimer.Stop();
+            }
+
             return;
         }
 
@@ -744,10 +774,12 @@ public partial class OverlayWindow : Window
 
     private void TopmostTimer_Tick(object? sender, EventArgs args)
     {
+        UpdateFullscreenVisibility();
+
         if (!_refreshTimer.IsEnabled)
         {
             var nowUtc = DateTimeOffset.UtcNow;
-            if (_currentSettings.ChartMode != OverlayChartMode.None)
+            if (!_isHiddenForFullscreen && _currentSettings.ChartMode != OverlayChartMode.None)
             {
                 var currentBucketUtc = HourlyPeakHistory.TruncateToBucket(nowUtc);
                 if (currentBucketUtc != _lastChartBucketUtc)
@@ -764,12 +796,95 @@ public partial class OverlayWindow : Window
             }
         }
 
-        if (_isDragging || _isContextMenuOpen)
+        _topmostTickCounter++;
+        if (_topmostTickCounter < TopmostAssertEveryNTicks)
+        {
+            return;
+        }
+
+        _topmostTickCounter = 0;
+        if (_isHiddenForFullscreen || _isDragging || _isContextMenuOpen)
         {
             return;
         }
 
         AssertTopMost();
+    }
+
+    private void OnForegroundWindowChanged()
+    {
+        if (!_isPositionInitialized)
+        {
+            return;
+        }
+
+        UpdateFullscreenVisibility();
+    }
+
+    private void UpdateFullscreenVisibility()
+    {
+        if (!_isPositionInitialized || _windowHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        if (!_currentSettings.HideInFullscreen)
+        {
+            if (_isHiddenForFullscreen)
+            {
+                RestoreOverlayFromFullscreen();
+            }
+
+            return;
+        }
+
+        if (_isDragging || _isContextMenuOpen)
+        {
+            return;
+        }
+
+        var shouldHide = FullscreenAppDetector.IsFullscreenAppCoveringOverlay(_windowHandle);
+        if (shouldHide == _isHiddenForFullscreen)
+        {
+            return;
+        }
+
+        if (shouldHide)
+        {
+            _isHiddenForFullscreen = true;
+            if (_refreshTimer.IsEnabled)
+            {
+                _refreshTimer.Stop();
+            }
+
+            Visibility = Visibility.Hidden;
+            return;
+        }
+
+        RestoreOverlayFromFullscreen();
+    }
+
+    private void RestoreOverlayFromFullscreen()
+    {
+        _isHiddenForFullscreen = false;
+        var elapsed = _monotonicClock.Elapsed;
+        _lastFrameTickTime = elapsed;
+        var displayedApm = _apmCalculator.Update(elapsed);
+        var smoothApm = _apmCalculator.DisplayedApm;
+
+        _lastDisplayedApm = displayedApm;
+        ApmTextBlock.Text = displayedApm.ToString(CultureInfo.InvariantCulture);
+        ApplyDynamicForeground(displayedApm);
+        UpdateStickerForSettingsOrApm(displayedApm, smoothApm, animateTransition: false);
+
+        if (_currentSettings.ChartMode != OverlayChartMode.None)
+        {
+            RenderPeakSparkline(DateTimeOffset.UtcNow);
+        }
+
+        Visibility = Visibility.Visible;
+        AssertTopMost();
+        UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
     }
 
     private void AssertTopMost()
@@ -1073,7 +1188,11 @@ public partial class OverlayWindow : Window
 
     private void SystemEvents_DisplaySettingsChanged(object? sender, EventArgs args)
     {
-        Dispatcher.BeginInvoke(() => ClampCurrentPosition(persistIfMoved: true));
+        Dispatcher.BeginInvoke(() =>
+        {
+            ClampCurrentPosition(persistIfMoved: true);
+            UpdateFullscreenVisibility();
+        });
     }
 
     private void SystemEvents_SessionSwitch(object? sender, SessionSwitchEventArgs args)

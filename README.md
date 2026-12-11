@@ -32,7 +32,7 @@
 - **Adaptive Speed Coloring** — Automatically shifts color across speed tiers (`80 / 160 / 240+ APM`) with surface-luminance-aware palettes so both dark and light themes stay razor-sharp.
 - **Embedded Designer Typography & Bilingual UI** — Ships with embedded `Outfit`, `JetBrains Mono`, and `Chakra Petch` HUD fonts (SIL OFL) and instant live **English / 简体中文** UI switching (`System / 简体中文 / English`).
 - **Ultra-Lean Performance** — Uses WPF software layered rendering (`RenderMode.SoftwareOnly`) to skip 100+ MB GPU driver overhead, adaptive frame pacing (`0%` idle CPU when stickers are off, `20fps` idle / `30fps` active with stickers), and low-memory Workstation GC.
-- **Native Windows Desktop UX** — True always-on-top (`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) that never steals focus or clutters `Alt+Tab`, magnetic screen-edge snapping, multi-monitor clamping, click-through lock, system tray controls, and optional Windows auto-start.
+- **Native Windows Desktop UX** — True always-on-top (`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) that never steals focus or clutters `Alt+Tab`, automatic hiding during fullscreen apps (while continuing to record 3h peak APM silently in the background), magnetic screen-edge snapping, multi-monitor clamping, click-through lock, system tray controls, and optional Windows auto-start.
 
 ---
 
@@ -99,7 +99,7 @@ Pushing a semantic version tag (`v*`, e.g. `v1.0.0`) automatically triggers [`.g
 
 - **Privacy**: KeyBoxer never hooks or stores typed text. Physical scan codes exist solely in memory to deduplicate key-repeat events and are cleared on session lock/unlock.
 - **Elevated (Admin) Windows**: Under standard Windows UIPI security isolation, non-elevated Raw Input cannot receive keystrokes while an Administrator window has focus. Run KeyBoxer as Administrator only if you need APM counting inside elevated apps.
-- **Fullscreen Games**: Works natively over desktop apps and **Borderless Windowed** games. KeyBoxer intentionally does not inject into DirectX/Vulkan pipelines, avoiding anti-cheat interference (so it does not draw over Exclusive Fullscreen surfaces).
+- **Fullscreen Apps & Games**: Automatically hides when a fullscreen app, video, presentation, or game covers KeyBoxer's monitor (pausing overlay animation for `0%` render cost while continuing to record 3-hour peak APM in the background). You can disable auto-hide in Settings if you want KeyBoxer visible over Borderless Windowed apps; KeyBoxer intentionally does not inject into DirectX/Vulkan pipelines, avoiding anti-cheat interference.
 
 ---
 

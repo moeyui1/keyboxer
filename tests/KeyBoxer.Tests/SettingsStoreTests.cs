@@ -35,6 +35,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.EnableSpeedColoring);
         Assert.True(settings.IgnoreRepeatedSameKey);
         Assert.True(settings.SnapToScreenEdges);
+        Assert.True(settings.HideInFullscreen);
         Assert.False(settings.IsClickThroughLocked);
         Assert.Null(settings.WindowLeft);
         Assert.Null(settings.WindowTop);
@@ -62,6 +63,7 @@ public sealed class SettingsStoreTests : IDisposable
             EnableSpeedColoring = false,
             IgnoreRepeatedSameKey = false,
             SnapToScreenEdges = false,
+            HideInFullscreen = false,
             IsClickThroughLocked = true,
             AutoStartEnabled = true,
             WindowLeft = 420.5,
@@ -85,6 +87,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(loaded.EnableSpeedColoring);
         Assert.False(loaded.IgnoreRepeatedSameKey);
         Assert.False(loaded.SnapToScreenEdges);
+        Assert.False(loaded.HideInFullscreen);
         Assert.True(loaded.IsClickThroughLocked);
         Assert.True(loaded.AutoStartEnabled);
         Assert.Equal(420.5, loaded.WindowLeft);
@@ -162,6 +165,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(loaded.EnableSpeedColoring);
         Assert.True(loaded.IgnoreRepeatedSameKey);
         Assert.True(loaded.SnapToScreenEdges);
+        Assert.True(loaded.HideInFullscreen);
     }
 
     [Fact]

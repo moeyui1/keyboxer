@@ -91,6 +91,7 @@ public partial class SettingsWindow : Window
         SystemSectionTitle.Text = strings.SectionWindowAndSystem;
         LanguageLabelText.Text = strings.LabelLanguage;
         SnapToEdgesCheckBox.Content = strings.CheckSnapToEdges;
+        HideInFullscreenCheckBox.Content = strings.CheckHideInFullscreen;
         ClickThroughCheckBox.Content = strings.CheckLockClickThrough;
         AutoStartCheckBox.Content = strings.CheckAutoStart;
         ResetAppearanceButton.Content = strings.ButtonResetAppearance;
@@ -480,6 +481,7 @@ public partial class SettingsWindow : Window
             SpeedColoringCheckBox.IsChecked = settings.EnableSpeedColoring;
             IgnoreRepeatedSameKeyCheckBox.IsChecked = settings.IgnoreRepeatedSameKey;
             SnapToEdgesCheckBox.IsChecked = settings.SnapToScreenEdges;
+            HideInFullscreenCheckBox.IsChecked = settings.HideInFullscreen;
             ClickThroughCheckBox.IsChecked = settings.IsClickThroughLocked;
             AutoStartCheckBox.IsChecked = settings.AutoStartEnabled;
         }
@@ -765,6 +767,17 @@ public partial class SettingsWindow : Window
         }
 
         _workingSettings.SnapToScreenEdges = SnapToEdgesCheckBox.IsChecked == true;
+        NotifySettingsChanged(persist: true);
+    }
+
+    private void HideInFullscreenCheckBox_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        _workingSettings.HideInFullscreen = HideInFullscreenCheckBox.IsChecked == true;
         NotifySettingsChanged(persist: true);
     }
 

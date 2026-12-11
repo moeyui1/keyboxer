@@ -396,6 +396,12 @@
                               Margin="0,0,0,7"
                               Checked="SnapToEdgesCheckBox_Changed"
                               Unchecked="SnapToEdgesCheckBox_Changed" />
+                    <CheckBox x:Name="HideInFullscreenCheckBox"
+                              Content="全屏程序时自动隐藏（后台继续统计）"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
+                              Checked="HideInFullscreenCheckBox_Changed"
+                              Unchecked="HideInFullscreenCheckBox_Changed" />
                     <CheckBox x:Name="ClickThroughCheckBox"
                               Content="锁定位置并开启鼠标穿透（开启后可从系统托盘解除）"
                               Foreground="#E2E8F0"
