@@ -9,6 +9,10 @@
     <AssemblyName>KeyBoxer</AssemblyName>
     <RootNamespace>KeyBoxer</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Version>1.0.0</Version>
+    <Product>KeyBoxer</Product>
+    <Description>Lightweight native Windows keyboard APM desktop overlay with 3h sparkline and animated mood emojis.</Description>
+    <RepositoryUrl>https://github.com/moeyui1/keyboxer</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup>

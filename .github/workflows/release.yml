@@ -1,0 +1,108 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        shell: pwsh
+        run: |
+          $tagName = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $cleanVersion = $tagName -replace '^v', ''
+          if ($cleanVersion -notmatch '^\d+\.\d+\.\d+') {
+            $cleanVersion = '1.0.0'
+          }
+          "RELEASE_TAG=$tagName" >> $env:GITHUB_ENV
+          "RELEASE_VERSION=$cleanVersion" >> $env:GITHUB_ENV
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore and run unit tests
+        run: dotnet test KeyBoxer.sln -c Release --verbosity normal
+
+      - name: Publish Standalone (Self-Contained Single-File win-x64)
+        run: |
+          dotnet publish src/KeyBoxer/KeyBoxer.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -p:Version=${{ env.RELEASE_VERSION }} `
+            -o publish/standalone
+
+      - name: Publish Portable (Framework-Dependent Single-File win-x64)
+        run: |
+          dotnet publish src/KeyBoxer/KeyBoxer.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained false `
+            -p:PublishSingleFile=true `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -p:Version=${{ env.RELEASE_VERSION }} `
+            -o publish/portable
+
+      - name: Package archives and checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release-artifacts -Force | Out-Null
+          $tag = $env:RELEASE_TAG
+
+          Copy-Item LICENSE publish/standalone/
+          Copy-Item README.md publish/standalone/
+          Copy-Item README.zh-CN.md publish/standalone/
+
+          Copy-Item LICENSE publish/portable/
+          Copy-Item README.md publish/portable/
+          Copy-Item README.zh-CN.md publish/portable/
+
+          $standaloneZip = "release-artifacts/KeyBoxer-$tag-win-x64-standalone.zip"
+          $portableZip = "release-artifacts/KeyBoxer-$tag-win-x64-portable.zip"
+
+          Compress-Archive -Path publish/standalone/* -DestinationPath $standaloneZip -Force
+          Compress-Archive -Path publish/portable/* -DestinationPath $portableZip -Force
+
+          $checksumLines = foreach ($file in Get-ChildItem release-artifacts/*.zip | Sort-Object Name) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          Set-Content -Path release-artifacts/SHA256SUMS.txt -Value $checksumLines -Encoding UTF8
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: KeyBoxer ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          body: |
+            ## Downloads / 下载说明
+            - **`KeyBoxer-${{ env.RELEASE_TAG }}-win-x64-standalone.zip`** *(Recommended / 推荐)*: Self-contained single-file Windows x64 executable. Extract and run `KeyBoxer.exe` directly — no .NET runtime installation required.
+            - **`KeyBoxer-${{ env.RELEASE_TAG }}-win-x64-portable.zip`**: Lightweight framework-dependent single-file build (requires [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/9.0)).
+            - **`SHA256SUMS.txt`**: SHA-256 verification hashes for all archives.
+          files: |
+            release-artifacts/KeyBoxer-${{ env.RELEASE_TAG }}-win-x64-standalone.zip
+            release-artifacts/KeyBoxer-${{ env.RELEASE_TAG }}-win-x64-portable.zip
+            release-artifacts/SHA256SUMS.txt

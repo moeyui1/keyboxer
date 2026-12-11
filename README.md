@@ -1,34 +1,107 @@
+<div align="center">
+
 # KeyBoxer
 
-Windows 原生极简键盘 APM 桌面悬浮窗（C# WPF / .NET 9）。
+**A sleek, privacy-first Windows desktop APM overlay with 3-hour peak sparklines & animated mood emojis.**
 
-## 核心特性
+[![Release](https://img.shields.io/github/v/release/moeyui1/keyboxer?style=flat-square&color=14B8A6)](https://github.com/moeyui1/keyboxer/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/moeyui1/keyboxer/ci.yml?style=flat-square&label=CI)](https://github.com/moeyui1/keyboxer/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=flat-square)](https://github.com/moeyui1/keyboxer/releases)
+[![.NET 9](https://img.shields.io/badge/.NET-9.0%20WPF-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
+[![License](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square)](LICENSE)
 
-- **全局键盘频率统计**：基于 Win32 Raw Input（`RIDEV_INPUTSINK`）后台监听，仅计数按键频率，不记录、不展示任何具体按键字符。
-- **自动连发与重复按键过滤**：按物理键过滤长按自动连发（含 1.5s 防卡键自恢复），默认忽略连续重复按键输入（如连按空格，可在设置内关闭），支持 `5 / 10 / 30 / 60` 秒滑动窗口与指数平滑缓动。
-- **极简 / 标准双模式悬浮窗**：极简模式展示紧凑数值与 `APM` 单位；标准模式额外提供过去 3 小时（每 5 分钟采样）最高 APM 微型折线图与峰值读数（持久化至 `%APPDATA%\KeyBoxer\peak-history.json`）。
-- **独立动态情绪 Emoji 开关**：内置基于 Google Noto Animated Emoji（CC BY 4.0）的 6 阶 30fps 真动图表情（`😴 😌 🤨 😤 😡 🤬`，从清闲打盹到红温狂暴并带愤怒微震），与 3h 折线图一样作为独立开关，可自由叠加在任意主题与模式下。
-- **智能速度变色与边缘吸附**：支持按 APM 区间（`80 / 160 / 240+`）自动变色（按背景明暗自动匹配高对比配色），拖动靠近屏幕边缘时自动吸附，并带多屏防丢失钳位。
-- **配色主题与背景微调**：内置 `Obsidian`、`Transparent`、`Frosted Light`、`Cyber Neon` 四套配色主题（默认 `60%` 透明度与紧凑三档字号），支持自定义背景色、透明度实时生效。
-- **托盘与穿透锁定**：支持系统托盘图标与右键菜单，可一键切换标准模式（3h 峰值图）、动态情绪 Emoji、锁定并鼠标穿透、重置位置与 Windows 开机自启，配置保存至 `%APPDATA%\KeyBoxer\settings.json`。
+**English** | [简体中文](README.zh-CN.md)
 
-## 构建、测试与运行
+<br />
 
-需要 `.NET 9 SDK`（Windows）。如通过 `dotnet-install.ps1` 安装在用户目录，请使用 `%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe`：
+<img src="docs/assets/hero-showcase.png" alt="KeyBoxer Showcase" width="760" />
+
+</div>
+
+---
+
+## Highlights
+
+- **Zero-Keylogging Raw Input Capture** — Listens passively via Win32 Raw Input (`RIDEV_INPUTSINK`). Only counts physical key-press timestamps; typed characters are never stored, logged, or displayed.
+- **Anti-Repeat & Anti-Spam Filtering** — Automatically ignores OS key-hold auto-repeat (with `1.5s` stuck-key self-recovery) and, by default, ignores consecutive taps of the exact same key (such as spamming Space). Toggleable in Settings.
+- **Responsive Smoothed APM** — Configurable sliding window (`5s / 10s / 30s / 60s`, default `10s`) rendered at `30Hz` with exponential damping and crisp tabular numerals (`APM` unit included).
+- **Minimal & Standard Dual Modes** — Keep it ultra-compact in **Minimal Mode**, or toggle **Standard Mode** to reveal a live **3-hour rolling peak sparkline** (5-minute buckets, 36 points) persisted across restarts.
+- **Toggleable 30fps Animated Mood Emojis** — Powered by embedded [Google Noto Animated Emojis](https://googlefonts.github.io/noto-emoji-animation/) (`CC BY 4.0`). Works independently on top of **any** theme or display mode, escalating from sleepy idle to furious typing with pop transitions and anger tremble.
+- **Adaptive Speed Coloring** — Automatically shifts color across speed tiers (`80 / 160 / 240+ APM`) with surface-luminance-aware palettes so both dark and light themes stay razor-sharp.
+- **Native Windows Desktop UX** — True always-on-top (`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) that never steals focus or clutters `Alt+Tab`, magnetic screen-edge snapping, multi-monitor clamping, click-through lock, system tray controls, and optional Windows auto-start.
+
+---
+
+## Download & Quick Start
+
+Grab the latest pre-built package from **[GitHub Releases](https://github.com/moeyui1/keyboxer/releases/latest)**:
+
+| Package | Best For | Runtime Needed |
+| --- | --- | --- |
+| `KeyBoxer-v*-win-x64-standalone.zip` *(Recommended)* | Extract and run immediately on any Windows 10/11 PC | None (self-contained) |
+| `KeyBoxer-v*-win-x64-portable.zip` | Smallest footprint if .NET 9 Desktop Runtime is already installed | .NET 9 Desktop Runtime |
+
+### Basic Controls
+- **Drag freely**: Hold left-click anywhere on the pill to reposition; move near any screen edge for automatic magnetic snapping.
+- **Quick menu**: Right-click the overlay or the system tray icon to toggle **Standard Mode (3h Sparkline)**, **Animated Mood Emoji**, **Lock & Click-Through**, **Reset Position**, or **Auto-Start**.
+- **Unlock click-through**: When click-through lock is enabled, clicks pass directly to windows underneath — uncheck it anytime from the system tray menu.
+
+---
+
+## Mood Progression & Speed Tiers
+
+| APM Range | Mood Emoji | Animation Feel | Dynamic Color Tier |
+| --- | :---: | --- | --- |
+| `0` | 😴 | Peaceful sleeping with floating `Zzz` | Theme default |
+| `1 – 59` | 😌 | Calm relaxed breathing | Theme default |
+| `60 – 79` | 🤨 | Focused raised eyebrow | Theme default |
+| `80 – 119` | 🤨 | Focused raised eyebrow | Sky / Deep Blue (`80+`) |
+| `120 – 159` | 😤 | Steaming white puffs + subtle tremble | Sky / Deep Blue (`80+`) |
+| `160 – 179` | 😤 | Steaming white puffs + subtle tremble | Amber (`160+`) |
+| `180 – 239` | 😡 | Fiery red rage + pronounced shake | Amber (`160+`) |
+| `240+` | 🤬 | Full crimson rage `#$!@` + rapid tremble | Coral Red (`240+`) |
+
+---
+
+## Live Settings Panel
+
+All theme, color, opacity (`0%–100%`, default `60%`), size (`Small / Medium / Large`), display mode, and rule adjustments take effect immediately and persist atomically to `%APPDATA%\KeyBoxer\settings.json` (with 3h peak history stored in `%APPDATA%\KeyBoxer\peak-history.json`).
+
+<div align="center">
+  <img src="docs/assets/settings-preview.png" alt="KeyBoxer Settings Window" width="420" />
+</div>
+
+---
+
+## Build from Source
+
+Requires Windows 10/11 and the [.NET 9 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/9.0):
 
 ```powershell
-# 运行全部单元测试
-dotnet test KeyBoxer.sln
+# Run the full xUnit test suite
+dotnet test KeyBoxer.sln -c Release
 
-# 编译 Release 版本
+# Build Release binary
 dotnet build KeyBoxer.sln -c Release
 
-# 启动悬浮窗
+# Launch the overlay
 .\src\KeyBoxer\bin\Release\net9.0-windows\KeyBoxer.exe
 ```
 
-## 使用说明与边界
+### Creating Automated Releases
+Pushing a semantic version tag (`v*`, e.g. `v1.0.0`) automatically triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which runs all unit tests, publishes both `standalone` and `portable` single-file x64 zips with `SHA256SUMS.txt`, and publishes a GitHub Release.
 
-- **拖动与设置**：左键按住悬浮窗任意位置自由拖动；右键悬浮窗或双击/右键系统托盘图标即可打开设置弹窗。
-- **鼠标穿透解除**：开启“锁定并鼠标穿透”后，悬浮窗不再拦截鼠标点击，可通过右下角系统托盘菜单随时解除。
-- **提权窗口与独占全屏**：普通权限下受 Windows UIPI 限制无法捕获管理员提权窗口的按键（如有需要请以管理员身份运行 KeyBoxer）；叠加层兼容桌面与无边框全屏游戏，不注入 DirectX/Vulkan，因此不覆盖独占全屏画面。
+---
+
+## System Boundaries & Privacy
+
+- **Privacy**: KeyBoxer never hooks or stores typed text. Physical scan codes exist solely in memory to deduplicate key-repeat events and are cleared on session lock/unlock.
+- **Elevated (Admin) Windows**: Under standard Windows UIPI security isolation, non-elevated Raw Input cannot receive keystrokes while an Administrator window has focus. Run KeyBoxer as Administrator only if you need APM counting inside elevated apps.
+- **Fullscreen Games**: Works natively over desktop apps and **Borderless Windowed** games. KeyBoxer intentionally does not inject into DirectX/Vulkan pipelines, avoiding anti-cheat interference (so it does not draw over Exclusive Fullscreen surfaces).
+
+---
+
+## Credits & License
+
+- Licensed under the [MIT License](LICENSE).
+- Animated emoji assets are derived from [Google Noto Animated Emoji](https://googlefonts.github.io/noto-emoji-animation/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
