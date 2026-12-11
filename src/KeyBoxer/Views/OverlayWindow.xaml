@@ -35,7 +35,7 @@
                               Click="OpenSettingsMenuItem_Click" />
                     <Separator />
                     <MenuItem x:Name="StandardModeMenuItem"
-                              Header="标准模式（24h 峰值图）"
+                              Header="标准模式（3h 峰值图）"
                               IsCheckable="True"
                               Click="ToggleDisplayModeMenuItem_Click" />
                     <MenuItem x:Name="LockMenuItem"
@@ -53,7 +53,8 @@
                               Click="ExitMenuItem_Click" />
                 </ContextMenu>
             </Border.ContextMenu>
-            <StackPanel Orientation="Horizontal"
+            <StackPanel x:Name="OverlayContentPanel"
+                        Orientation="Horizontal"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         IsHitTestVisible="False">
@@ -85,7 +86,7 @@
                     <Border x:Name="ChartDivider"
                             Width="1"
                             Margin="9,2,9,2"
-                            Opacity="0.22"
+                            Opacity="0.34"
                             VerticalAlignment="Stretch" />
 
                     <StackPanel Orientation="Vertical" VerticalAlignment="Center">
@@ -97,11 +98,11 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="PeakLabelTextBlock"
                                        Grid.Column="0"
-                                       Text="24h"
+                                       Text="3h"
                                        FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
                                        FontSize="9.5"
                                        FontWeight="Medium"
-                                       Opacity="0.62" />
+                                       Opacity="0.72" />
                             <TextBlock x:Name="PeakApmTextBlock"
                                        Grid.Column="2"
                                        Text="0"
@@ -118,17 +119,17 @@
                                 ClipToBounds="False">
                             <Line x:Name="SparklineBaseline"
                                   StrokeThickness="1"
-                                  Opacity="0.16" />
+                                  Opacity="0.28" />
                             <Polygon x:Name="SparklineFill"
-                                     Opacity="0.20" />
+                                     Opacity="0.24" />
                             <Polyline x:Name="SparklineLine"
-                                      StrokeThickness="1.5"
+                                      StrokeThickness="1.8"
                                       StrokeLineJoin="Round"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round" />
                             <Ellipse x:Name="SparklinePeakDot"
-                                     Width="4.5"
-                                     Height="4.5"
+                                     Width="5"
+                                     Height="5"
                                      Visibility="Collapsed" />
                         </Canvas>
                     </StackPanel>

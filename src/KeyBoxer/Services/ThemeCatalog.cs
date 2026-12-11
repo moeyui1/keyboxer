@@ -26,7 +26,7 @@ public static class ThemeCatalog
             TextShadowBlurRadius: 4.0),
         new ThemePreset(
             Id: MinimalTransparentId,
-            DisplayName: "Minimal Transparent 极简透明",
+            DisplayName: "Transparent 纯净透明",
             Description: "纯透明底 · 高对比柔和阴影白字",
             BackgroundHex: "#000000",
             BackgroundOpacity: 0.0,
@@ -35,8 +35,8 @@ public static class ThemeCatalog
             BorderOpacity: 0.0,
             BorderThickness: 0.0,
             TextShadowHex: "#000000",
-            TextShadowOpacity: 0.90,
-            TextShadowBlurRadius: 8.0),
+            TextShadowOpacity: 0.95,
+            TextShadowBlurRadius: 5.0),
         new ThemePreset(
             Id: FrostedLightId,
             DisplayName: "Frosted Light 雾面浅白",

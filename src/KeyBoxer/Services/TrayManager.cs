@@ -22,7 +22,7 @@ public sealed class TrayManager : IDisposable
         openSettingsItem.Font = new Font(openSettingsItem.Font, System.Drawing.FontStyle.Bold);
         openSettingsItem.Click += (_, _) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
 
-        _standardModeMenuItem = new ToolStripMenuItem("标准模式（24h 峰值图）");
+        _standardModeMenuItem = new ToolStripMenuItem("标准模式（3h 峰值图）");
         _standardModeMenuItem.Click += (_, _) => ToggleDisplayModeRequested?.Invoke(this, EventArgs.Empty);
 
         _lockMenuItem = new ToolStripMenuItem("锁定并鼠标穿透");

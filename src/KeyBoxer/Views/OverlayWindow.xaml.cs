@@ -36,7 +36,7 @@ public partial class OverlayWindow : Window
     private OverlaySizeMetrics _currentSizeMetrics;
     private int _lastDisplayedApm = -1;
     private string _lastAppliedForegroundHex = string.Empty;
-    private DateTimeOffset _lastChartHourUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastChartBucketUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastPeakSaveUtc = DateTimeOffset.MinValue;
     private bool _isPeakHistoryDirty;
     private bool _isDragging;
@@ -151,13 +151,11 @@ public partial class OverlayWindow : Window
                 ShadowDepth = 0.0,
                 RenderingBias = RenderingBias.Quality
             };
-            ApmTextBlock.Effect = shadowEffect;
-            ApmUnitTextBlock.Effect = shadowEffect;
+            OverlayContentPanel.Effect = shadowEffect;
         }
         else
         {
-            ApmTextBlock.Effect = null;
-            ApmUnitTextBlock.Effect = null;
+            OverlayContentPanel.Effect = null;
         }
 
         StandardModeMenuItem.IsChecked = isStandardMode;
@@ -285,7 +283,7 @@ public partial class OverlayWindow : Window
     {
         var displayedApm = _apmCalculator.Update(_monotonicClock.Elapsed);
         var nowUtc = DateTimeOffset.UtcNow;
-        var currentHourUtc = HourlyPeakHistory.TruncateToHour(nowUtc);
+        var currentBucketUtc = HourlyPeakHistory.TruncateToBucket(nowUtc);
 
         if (displayedApm != _lastDisplayedApm)
         {
@@ -300,9 +298,9 @@ public partial class OverlayWindow : Window
             _isPeakHistoryDirty = true;
         }
 
-        if (peakChanged || currentHourUtc != _lastChartHourUtc)
+        if (peakChanged || currentBucketUtc != _lastChartBucketUtc)
         {
-            _lastChartHourUtc = currentHourUtc;
+            _lastChartBucketUtc = currentBucketUtc;
             if (_currentSettings.DisplayMode == OverlayDisplayMode.Standard)
             {
                 RenderPeakSparkline(nowUtc);
@@ -345,7 +343,7 @@ public partial class OverlayWindow : Window
     private void RenderPeakSparkline(DateTimeOffset nowUtc)
     {
         var snapshot = _peakHistory.GetSnapshot(nowUtc);
-        _lastChartHourUtc = snapshot.CurrentHourUtc;
+        _lastChartBucketUtc = snapshot.CurrentBucketUtc;
         PeakApmTextBlock.Text = snapshot.MaxPeakApm.ToString(CultureInfo.InvariantCulture);
 
         var width = _currentSizeMetrics.ChartWidth;
@@ -363,9 +361,9 @@ public partial class OverlayWindow : Window
         SparklineBaseline.Y1 = baselineY;
         SparklineBaseline.Y2 = baselineY;
 
-        var linePoints = new PointCollection(snapshot.HourlyPeaks.Count);
-        var fillPoints = new PointCollection(snapshot.HourlyPeaks.Count + 2);
-        var pointCount = snapshot.HourlyPeaks.Count;
+        var linePoints = new PointCollection(snapshot.BucketPeaks.Count);
+        var fillPoints = new PointCollection(snapshot.BucketPeaks.Count + 2);
+        var pointCount = snapshot.BucketPeaks.Count;
         var denominator = Math.Max(1, pointCount - 1);
 
         var peakPoint = new System.Windows.Point(width - horizontalInset, baselineY);
@@ -374,14 +372,14 @@ public partial class OverlayWindow : Window
         {
             var pointX = horizontalInset + usableWidth * index / denominator;
             var ratio = snapshot.MaxPeakApm > 0
-                ? (double)snapshot.HourlyPeaks[index] / snapshot.MaxPeakApm
+                ? (double)snapshot.BucketPeaks[index] / snapshot.MaxPeakApm
                 : 0.0;
             var pointY = baselineY - ratio * usableHeight;
             var point = new System.Windows.Point(pointX, pointY);
             linePoints.Add(point);
             fillPoints.Add(point);
 
-            if (index == snapshot.PeakHourIndex)
+            if (index == snapshot.PeakBucketIndex)
             {
                 peakPoint = point;
             }
@@ -393,16 +391,20 @@ public partial class OverlayWindow : Window
         SparklineLine.Points = linePoints;
         SparklineFill.Points = fillPoints;
 
-        if (snapshot.MaxPeakApm > 0 && snapshot.PeakHourIndex >= 0)
+        var dotSize = SparklinePeakDot.Width;
+        if (snapshot.MaxPeakApm > 0 && snapshot.PeakBucketIndex >= 0)
         {
-            var dotSize = SparklinePeakDot.Width;
             Canvas.SetLeft(SparklinePeakDot, peakPoint.X - dotSize / 2.0);
             Canvas.SetTop(SparklinePeakDot, peakPoint.Y - dotSize / 2.0);
+            SparklinePeakDot.Opacity = 1.0;
             SparklinePeakDot.Visibility = Visibility.Visible;
         }
         else
         {
-            SparklinePeakDot.Visibility = Visibility.Collapsed;
+            Canvas.SetLeft(SparklinePeakDot, horizontalInset + usableWidth - dotSize / 2.0);
+            Canvas.SetTop(SparklinePeakDot, baselineY - dotSize / 2.0);
+            SparklinePeakDot.Opacity = 0.55;
+            SparklinePeakDot.Visibility = Visibility.Visible;
         }
     }
 

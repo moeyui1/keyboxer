@@ -15,38 +15,38 @@ public sealed class HourlyPeakHistoryTests : IDisposable
     }
 
     [Fact]
-    public void RecordApm_RetainsPeakPerHourAndBuildsRolling24HourSnapshot()
+    public void RecordApm_RetainsPeakPer5MinuteBucketAndBuildsRolling3HourSnapshot()
     {
         var history = new HourlyPeakHistory();
-        var baseHour = new DateTimeOffset(2026, 12, 11, 20, 15, 0, TimeSpan.Zero);
+        var nowUtc = new DateTimeOffset(2026, 12, 11, 20, 17, 30, TimeSpan.Zero);
 
-        Assert.True(history.RecordApm(110, baseHour.AddHours(-5)));
-        Assert.True(history.RecordApm(185, baseHour.AddHours(-2)));
-        Assert.False(history.RecordApm(120, baseHour.AddHours(-2).AddMinutes(10)));
-        Assert.True(history.RecordApm(140, baseHour));
+        Assert.True(history.RecordApm(110, nowUtc.AddMinutes(-60)));
+        Assert.True(history.RecordApm(185, nowUtc.AddMinutes(-20)));
+        Assert.False(history.RecordApm(120, nowUtc.AddMinutes(-20).AddSeconds(30)));
+        Assert.True(history.RecordApm(140, nowUtc));
 
-        var snapshot = history.GetSnapshot(baseHour);
+        var snapshot = history.GetSnapshot(nowUtc);
 
-        Assert.Equal(HourlyPeakHistory.WindowHours, snapshot.HourlyPeaks.Count);
+        Assert.Equal(HourlyPeakHistory.BucketCount, snapshot.BucketPeaks.Count);
         Assert.Equal(185, snapshot.MaxPeakApm);
-        Assert.Equal(21, snapshot.PeakHourIndex);
-        Assert.Equal(110, snapshot.HourlyPeaks[18]);
-        Assert.Equal(185, snapshot.HourlyPeaks[21]);
-        Assert.Equal(140, snapshot.HourlyPeaks[23]);
+        Assert.Equal(31, snapshot.PeakBucketIndex);
+        Assert.Equal(110, snapshot.BucketPeaks[23]);
+        Assert.Equal(185, snapshot.BucketPeaks[31]);
+        Assert.Equal(140, snapshot.BucketPeaks[35]);
     }
 
     [Fact]
-    public void RecordApm_PrunesBucketsOlderThan24Hours()
+    public void RecordApm_PrunesBucketsOlderThan3Hours()
     {
         var history = new HourlyPeakHistory();
-        var startHour = new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.Zero);
+        var startUtc = new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.Zero);
 
-        history.RecordApm(250, startHour);
-        history.RecordApm(130, startHour.AddHours(24));
+        history.RecordApm(250, startUtc);
+        history.RecordApm(130, startUtc.AddHours(3));
 
-        var snapshot = history.GetSnapshot(startHour.AddHours(24));
+        var snapshot = history.GetSnapshot(startUtc.AddHours(3));
         Assert.Equal(130, snapshot.MaxPeakApm);
-        Assert.Equal(23, snapshot.PeakHourIndex);
+        Assert.Equal(35, snapshot.PeakBucketIndex);
     }
 
     [Fact]
@@ -57,15 +57,15 @@ public sealed class HourlyPeakHistoryTests : IDisposable
         var nowUtc = new DateTimeOffset(2026, 12, 11, 20, 30, 0, TimeSpan.Zero);
 
         var history = new HourlyPeakHistory();
-        history.RecordApm(95, nowUtc.AddHours(-3));
+        history.RecordApm(95, nowUtc.AddMinutes(-45));
         history.RecordApm(210, nowUtc);
         store.Save(history, nowUtc);
 
         var loaded = store.Load(nowUtc);
         var snapshot = loaded.GetSnapshot(nowUtc);
         Assert.Equal(210, snapshot.MaxPeakApm);
-        Assert.Equal(95, snapshot.HourlyPeaks[20]);
-        Assert.Equal(210, snapshot.HourlyPeaks[23]);
+        Assert.Equal(95, snapshot.BucketPeaks[26]);
+        Assert.Equal(210, snapshot.BucketPeaks[35]);
 
         File.WriteAllText(filePath, "{ bad json");
         var fallback = store.Load(nowUtc);

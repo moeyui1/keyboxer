@@ -1,39 +1,46 @@
 namespace KeyBoxer.Services;
 
-public sealed record HourlyPeakEntry(DateTimeOffset HourUtc, int PeakApm);
+public sealed record PeakBucketEntry(DateTimeOffset BucketStartUtc, int PeakApm);
 
 public sealed record PeakHistorySnapshot(
-    IReadOnlyList<int> HourlyPeaks,
+    IReadOnlyList<int> BucketPeaks,
     int MaxPeakApm,
-    int PeakHourIndex,
-    DateTimeOffset CurrentHourUtc);
+    int PeakBucketIndex,
+    DateTimeOffset CurrentBucketUtc);
 
 public sealed class HourlyPeakHistory
 {
-    public const int WindowHours = 24;
+    public const int WindowHours = 3;
+    public const int BucketMinutes = 5;
+    public const int BucketCount = WindowHours * 60 / BucketMinutes;
 
-    private readonly Dictionary<DateTimeOffset, int> _hourlyPeaks = new();
+    private readonly Dictionary<DateTimeOffset, int> _bucketPeaks = new();
     private readonly object _syncRoot = new();
 
-    public void LoadEntries(IEnumerable<HourlyPeakEntry> entries, DateTimeOffset nowUtc)
+    public void LoadEntries(IEnumerable<PeakBucketEntry> entries, DateTimeOffset nowUtc)
     {
         lock (_syncRoot)
         {
-            _hourlyPeaks.Clear();
-            var cutoffHour = GetWindowStartHour(nowUtc);
-            var currentHour = TruncateToHour(nowUtc);
+            _bucketPeaks.Clear();
+            var currentBucket = TruncateToBucket(nowUtc);
+            var cutoffBucket = GetWindowStartBucket(currentBucket);
 
             foreach (var entry in entries)
             {
-                var normalizedHour = TruncateToHour(entry.HourUtc);
-                if (normalizedHour < cutoffHour || normalizedHour > currentHour || entry.PeakApm <= 0)
+                if (entry.BucketStartUtc == default || entry.PeakApm <= 0)
                 {
                     continue;
                 }
 
-                if (!_hourlyPeaks.TryGetValue(normalizedHour, out var existing) || entry.PeakApm > existing)
+                var normalizedBucket = TruncateToBucket(entry.BucketStartUtc);
+                if (normalizedBucket < cutoffBucket || normalizedBucket > currentBucket)
                 {
-                    _hourlyPeaks[normalizedHour] = entry.PeakApm;
+                    continue;
+                }
+
+                if (!_bucketPeaks.TryGetValue(normalizedBucket, out var existing) || entry.PeakApm > existing)
+                {
+                    _bucketPeaks[normalizedBucket] = entry.PeakApm;
                 }
             }
         }
@@ -43,17 +50,17 @@ public sealed class HourlyPeakHistory
     {
         lock (_syncRoot)
         {
-            var currentHour = TruncateToHour(nowUtc);
-            var prunedAny = PruneOlderThanWindowLocked(currentHour);
+            var currentBucket = TruncateToBucket(nowUtc);
+            var prunedAny = PruneOlderThanWindowLocked(currentBucket);
 
             if (apm <= 0)
             {
                 return prunedAny;
             }
 
-            if (!_hourlyPeaks.TryGetValue(currentHour, out var existingPeak) || apm > existingPeak)
+            if (!_bucketPeaks.TryGetValue(currentBucket, out var existingPeak) || apm > existingPeak)
             {
-                _hourlyPeaks[currentHour] = apm;
+                _bucketPeaks[currentBucket] = apm;
                 return true;
             }
 
@@ -65,18 +72,18 @@ public sealed class HourlyPeakHistory
     {
         lock (_syncRoot)
         {
-            var currentHour = TruncateToHour(nowUtc);
-            PruneOlderThanWindowLocked(currentHour);
+            var currentBucket = TruncateToBucket(nowUtc);
+            PruneOlderThanWindowLocked(currentBucket);
 
-            var startHour = currentHour.AddHours(-(WindowHours - 1));
-            var peaks = new int[WindowHours];
+            var startBucket = GetWindowStartBucket(currentBucket);
+            var peaks = new int[BucketCount];
             var maxPeak = 0;
             var maxIndex = -1;
 
-            for (var index = 0; index < WindowHours; index++)
+            for (var index = 0; index < BucketCount; index++)
             {
-                var hourSlot = startHour.AddHours(index);
-                var value = _hourlyPeaks.TryGetValue(hourSlot, out var peak) ? peak : 0;
+                var bucketSlot = startBucket.AddMinutes(index * BucketMinutes);
+                var value = _bucketPeaks.TryGetValue(bucketSlot, out var peak) ? peak : 0;
                 peaks[index] = value;
                 if (value > 0 && value >= maxPeak)
                 {
@@ -85,64 +92,65 @@ public sealed class HourlyPeakHistory
                 }
             }
 
-            return new PeakHistorySnapshot(peaks, maxPeak, maxIndex, currentHour);
+            return new PeakHistorySnapshot(peaks, maxPeak, maxIndex, currentBucket);
         }
     }
 
-    public IReadOnlyList<HourlyPeakEntry> ExportEntries(DateTimeOffset nowUtc)
+    public IReadOnlyList<PeakBucketEntry> ExportEntries(DateTimeOffset nowUtc)
     {
         lock (_syncRoot)
         {
-            var currentHour = TruncateToHour(nowUtc);
-            PruneOlderThanWindowLocked(currentHour);
+            var currentBucket = TruncateToBucket(nowUtc);
+            PruneOlderThanWindowLocked(currentBucket);
 
-            var result = new List<HourlyPeakEntry>(_hourlyPeaks.Count);
-            foreach (var pair in _hourlyPeaks)
+            var result = new List<PeakBucketEntry>(_bucketPeaks.Count);
+            foreach (var pair in _bucketPeaks)
             {
                 if (pair.Value > 0)
                 {
-                    result.Add(new HourlyPeakEntry(pair.Key, pair.Value));
+                    result.Add(new PeakBucketEntry(pair.Key, pair.Value));
                 }
             }
 
-            result.Sort((first, second) => first.HourUtc.CompareTo(second.HourUtc));
+            result.Sort((first, second) => first.BucketStartUtc.CompareTo(second.BucketStartUtc));
             return result;
         }
     }
 
-    public static DateTimeOffset TruncateToHour(DateTimeOffset timestamp)
+    public static DateTimeOffset TruncateToBucket(DateTimeOffset timestamp)
     {
         var utc = timestamp.ToUniversalTime();
-        return new DateTimeOffset(utc.Year, utc.Month, utc.Day, utc.Hour, 0, 0, TimeSpan.Zero);
+        var flooredMinute = (utc.Minute / BucketMinutes) * BucketMinutes;
+        return new DateTimeOffset(utc.Year, utc.Month, utc.Day, utc.Hour, flooredMinute, 0, TimeSpan.Zero);
     }
 
-    private static DateTimeOffset GetWindowStartHour(DateTimeOffset nowUtc)
+    private static DateTimeOffset GetWindowStartBucket(DateTimeOffset currentBucket)
     {
-        return TruncateToHour(nowUtc).AddHours(-(WindowHours - 1));
+        return currentBucket.AddMinutes(-((BucketCount - 1) * BucketMinutes));
     }
 
-    private bool PruneOlderThanWindowLocked(DateTimeOffset currentHour)
+    private bool PruneOlderThanWindowLocked(DateTimeOffset currentBucket)
     {
-        var cutoffHour = currentHour.AddHours(-(WindowHours - 1));
-        List<DateTimeOffset>? expiredHours = null;
+        var cutoffBucket = GetWindowStartBucket(currentBucket);
+        List<DateTimeOffset>? expiredBuckets = null;
 
-        foreach (var hourKey in _hourlyPeaks.Keys)
+        foreach (var bucketKey in _bucketPeaks.Keys)
         {
-            if (hourKey < cutoffHour)
+            if (bucketKey < cutoffBucket)
             {
-                expiredHours ??= [];
-                expiredHours.Add(hourKey);
+                expiredBuckets ??= [];
+                expiredBuckets.Add(bucketKey);
             }
         }
 
-        if (expiredHours is null)
+        if (expiredBuckets is null)
         {
             return false;
         }
 
-        foreach (var expired in expiredHours)
+        foreach (var expired in expiredBuckets)
         {
-            _hourlyPeaks.Remove(expired);
+            _bucketPeaks.Remove(expired);
         }
 
         return true;

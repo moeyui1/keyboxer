@@ -34,7 +34,7 @@ public sealed class PeakHistoryStore
             }
 
             var jsonText = File.ReadAllText(FilePath);
-            var entries = JsonSerializer.Deserialize<List<HourlyPeakEntry>>(jsonText, SerializerOptions);
+            var entries = JsonSerializer.Deserialize<List<PeakBucketEntry>>(jsonText, SerializerOptions);
             if (entries is not null)
             {
                 history.LoadEntries(entries, nowUtc);

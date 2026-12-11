@@ -195,7 +195,7 @@ public partial class SettingsWindow : Window
         (OverlayDisplayMode Mode, string Label)[] displayModes =
         [
             (OverlayDisplayMode.Minimal, "极简模式"),
-            (OverlayDisplayMode.Standard, "标准模式（24h 峰值图）")
+            (OverlayDisplayMode.Standard, "标准模式（3h 峰值图）")
         ];
 
         foreach (var entry in displayModes)
