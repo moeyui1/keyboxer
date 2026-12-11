@@ -1,0 +1,19 @@
+# .NET / Visual Studio build outputs
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.nupkg
+*.snupkg
+*.log
+publish/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
