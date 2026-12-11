@@ -34,14 +34,29 @@
                               FontWeight="SemiBold"
                               Click="OpenSettingsMenuItem_Click" />
                     <Separator />
-                    <MenuItem x:Name="StandardModeMenuItem"
-                              Header="标准模式（3h 峰值图）"
+                    <MenuItem Header="贴图">
+                        <MenuItem x:Name="StickerNoneMenuItem"
+                                  Header="关闭"
+                                  IsCheckable="True"
+                                  Click="StickerNoneMenuItem_Click" />
+                        <MenuItem x:Name="StickerEmojiMenuItem"
+                                  Header="动态情绪 Emoji"
+                                  IsCheckable="True"
+                                  Click="StickerEmojiMenuItem_Click" />
+                        <MenuItem x:Name="StickerFlameMenuItem"
+                                  Header="动态火焰（越快火越大）"
+                                  IsCheckable="True"
+                                  Click="StickerFlameMenuItem_Click" />
+                    </MenuItem>
+                    <MenuItem x:Name="ShowApmNumberMenuItem"
+                              Header="显示 APM 数字"
                               IsCheckable="True"
-                              Click="ToggleDisplayModeMenuItem_Click" />
-                    <MenuItem x:Name="MoodEmojiMenuItem"
-                              Header="动态情绪 Emoji"
+                              Click="ToggleApmNumberMenuItem_Click" />
+                    <MenuItem x:Name="ChartSparklineMenuItem"
+                              Header="统计图：3h 峰值折线图"
                               IsCheckable="True"
-                              Click="ToggleMoodEmojiMenuItem_Click" />
+                              Click="ToggleChartModeMenuItem_Click" />
+                    <Separator />
                     <MenuItem x:Name="LockMenuItem"
                               Header="锁定并鼠标穿透"
                               IsCheckable="True"
@@ -62,7 +77,7 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         IsHitTestVisible="False">
-                <Image x:Name="MoodEmojiImage"
+                <Image x:Name="StickerImage"
                        Width="34"
                        Height="34"
                        Stretch="Uniform"
@@ -73,13 +88,14 @@
                        RenderTransformOrigin="0.5,0.5">
                     <Image.RenderTransform>
                         <TransformGroup>
-                            <ScaleTransform x:Name="EmojiScaleTransform" ScaleX="1" ScaleY="1" />
-                            <TranslateTransform x:Name="EmojiShakeTransform" X="0" Y="0" />
+                            <ScaleTransform x:Name="StickerScaleTransform" ScaleX="1" ScaleY="1" />
+                            <TranslateTransform x:Name="StickerShakeTransform" X="0" Y="0" />
                         </TransformGroup>
                     </Image.RenderTransform>
                 </Image>
 
-                <StackPanel Orientation="Horizontal"
+                <StackPanel x:Name="ApmNumberPanel"
+                            Orientation="Horizontal"
                             VerticalAlignment="Center"
                             Margin="0,-1.5,0,1.5">
                     <TextBlock x:Name="ApmTextBlock"

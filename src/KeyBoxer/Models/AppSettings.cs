@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using KeyBoxer.Services;
 
 namespace KeyBoxer.Models;
@@ -12,9 +13,11 @@ public sealed class AppSettings
     public string BackgroundColorHex { get; set; } = "#14161B";
     public double BackgroundOpacity { get; set; } = DefaultBackgroundOpacity;
     public OverlaySizePreset SizePreset { get; set; } = OverlaySizePreset.Medium;
-    public OverlayDisplayMode DisplayMode { get; set; } = OverlayDisplayMode.Minimal;
+    public OverlayStickerMode StickerMode { get; set; } = OverlayStickerMode.None;
+    public bool ShowApmNumber { get; set; } = true;
+    public bool ShowApmUnit { get; set; } = true;
+    public OverlayChartMode ChartMode { get; set; } = OverlayChartMode.None;
     public int WindowSeconds { get; set; } = 10;
-    public bool ShowMoodEmoji { get; set; }
     public bool EnableSpeedColoring { get; set; } = true;
     public bool IgnoreRepeatedSameKey { get; set; } = true;
     public bool SnapToScreenEdges { get; set; } = true;
@@ -22,6 +25,14 @@ public sealed class AppSettings
     public bool AutoStartEnabled { get; set; }
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
+
+    [JsonPropertyName("DisplayMode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OverlayDisplayMode? LegacyDisplayMode { get; set; }
+
+    [JsonPropertyName("ShowMoodEmoji")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyShowMoodEmoji { get; set; }
 
     public static AppSettings CreateDefault()
     {
@@ -32,9 +43,11 @@ public sealed class AppSettings
             BackgroundColorHex = defaultTheme.BackgroundHex,
             BackgroundOpacity = defaultTheme.BackgroundOpacity,
             SizePreset = OverlaySizePreset.Medium,
-            DisplayMode = OverlayDisplayMode.Minimal,
+            StickerMode = OverlayStickerMode.None,
+            ShowApmNumber = true,
+            ShowApmUnit = true,
+            ChartMode = OverlayChartMode.None,
             WindowSeconds = 10,
-            ShowMoodEmoji = false,
             EnableSpeedColoring = true,
             IgnoreRepeatedSameKey = true,
             SnapToScreenEdges = true,
@@ -53,9 +66,11 @@ public sealed class AppSettings
             BackgroundColorHex = BackgroundColorHex,
             BackgroundOpacity = BackgroundOpacity,
             SizePreset = SizePreset,
-            DisplayMode = DisplayMode,
+            StickerMode = StickerMode,
+            ShowApmNumber = ShowApmNumber,
+            ShowApmUnit = ShowApmUnit,
+            ChartMode = ChartMode,
             WindowSeconds = WindowSeconds,
-            ShowMoodEmoji = ShowMoodEmoji,
             EnableSpeedColoring = EnableSpeedColoring,
             IgnoreRepeatedSameKey = IgnoreRepeatedSameKey,
             SnapToScreenEdges = SnapToScreenEdges,
@@ -78,8 +93,21 @@ public sealed class AppSettings
         if (string.Equals(ThemeId, "EmojiFury", StringComparison.OrdinalIgnoreCase))
         {
             ThemeId = ThemeCatalog.ObsidianId;
-            ShowMoodEmoji = true;
+            StickerMode = OverlayStickerMode.MoodEmoji;
         }
+
+        if (LegacyShowMoodEmoji == true && StickerMode == OverlayStickerMode.None)
+        {
+            StickerMode = OverlayStickerMode.MoodEmoji;
+        }
+
+        if (LegacyDisplayMode == OverlayDisplayMode.Standard && ChartMode == OverlayChartMode.None)
+        {
+            ChartMode = OverlayChartMode.Sparkline3h;
+        }
+
+        LegacyShowMoodEmoji = null;
+        LegacyDisplayMode = null;
 
         var resolvedTheme = ThemeCatalog.GetByIdOrDefault(ThemeId);
         ThemeId = resolvedTheme.Id;
@@ -105,9 +133,19 @@ public sealed class AppSettings
             SizePreset = OverlaySizePreset.Medium;
         }
 
-        if (!Enum.IsDefined(DisplayMode))
+        if (!Enum.IsDefined(StickerMode))
         {
-            DisplayMode = OverlayDisplayMode.Minimal;
+            StickerMode = OverlayStickerMode.None;
+        }
+
+        if (!Enum.IsDefined(ChartMode))
+        {
+            ChartMode = OverlayChartMode.None;
+        }
+
+        if (StickerMode == OverlayStickerMode.None && !ShowApmNumber && ChartMode == OverlayChartMode.None)
+        {
+            ShowApmNumber = true;
         }
 
         if (!SupportedWindowSeconds.Contains(WindowSeconds))

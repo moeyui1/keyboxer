@@ -2,7 +2,7 @@
 
 # KeyBoxer
 
-**A sleek, privacy-first Windows desktop APM overlay with 3-hour peak sparklines & animated mood emojis.**
+**A sleek, privacy-first Windows desktop APM overlay with modular stickers (animated mood emojis & growing flames), live APM digits, and 3-hour peak sparklines.**
 
 [![Release](https://img.shields.io/github/v/release/moeyui1/keyboxer?style=flat-square&color=14B8A6)](https://github.com/moeyui1/keyboxer/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/moeyui1/keyboxer/ci.yml?style=flat-square&label=CI)](https://github.com/moeyui1/keyboxer/actions/workflows/ci.yml)
@@ -22,11 +22,13 @@
 
 ## Highlights
 
+- **3-Part Modular Layout** — Independently configure **1. Sticker** (`Off / Animated Mood Emoji / Dynamic Flame`), **2. APM Number** (show/hide digits, `"APM"` unit, speed colors, sliding window, repeat filtering), and **3. Chart** (`Off / 3h Peak Sparkline`). Mix and match freely — even run a standalone burning flame or emoji pill.
+- **Dynamic Flame Sticker** — Animated 30fps flame derived from Google Noto `1f525` that grows upward continuously from a quiet ember at `0 APM` into a blazing, spark-throwing white-hot inferno as your typing accelerates, with phase-smooth speed ramping (`0.55x → 2.0x`).
+- **30fps Animated Mood Emojis** — Embedded [Google Noto Animated Emojis](https://googlefonts.github.io/noto-emoji-animation/) (`CC BY 4.0`) that escalate from sleepy idle (`😴`) to raging fury (`🤬`) with stage pop transitions and anger tremble.
 - **Zero-Keylogging Raw Input Capture** — Listens passively via Win32 Raw Input (`RIDEV_INPUTSINK`). Only counts physical key-press timestamps; typed characters are never stored, logged, or displayed.
 - **Anti-Repeat & Anti-Spam Filtering** — Automatically ignores OS key-hold auto-repeat (with `1.5s` stuck-key self-recovery) and, by default, ignores consecutive taps of the exact same key (such as spamming Space). Toggleable in Settings.
-- **Responsive Smoothed APM** — Configurable sliding window (`5s / 10s / 30s / 60s`, default `10s`) rendered at `30Hz` with exponential damping and crisp tabular numerals (`APM` unit included).
-- **Minimal & Standard Dual Modes** — Keep it ultra-compact in **Minimal Mode**, or toggle **Standard Mode** to reveal a live **3-hour rolling peak sparkline** (5-minute buckets, 36 points) persisted across restarts.
-- **Toggleable 30fps Animated Mood Emojis** — Powered by embedded [Google Noto Animated Emojis](https://googlefonts.github.io/noto-emoji-animation/) (`CC BY 4.0`). Works independently on top of **any** theme or display mode, escalating from sleepy idle to furious typing with pop transitions and anger tremble.
+- **Responsive Smoothed APM** — Configurable sliding window (`5s / 10s / 30s / 60s`, default `10s`) rendered at `30Hz` with exponential damping and crisp tabular numerals (`APM` unit toggleable).
+- **3-Hour Rolling Peak Sparkline** — Tracks 5-minute peak buckets across a rolling 3-hour window (36 points) and persists history across restarts.
 - **Adaptive Speed Coloring** — Automatically shifts color across speed tiers (`80 / 160 / 240+ APM`) with surface-luminance-aware palettes so both dark and light themes stay razor-sharp.
 - **Native Windows Desktop UX** — True always-on-top (`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) that never steals focus or clutters `Alt+Tab`, magnetic screen-edge snapping, multi-monitor clamping, click-through lock, system tray controls, and optional Windows auto-start.
 
@@ -43,23 +45,21 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 
 ### Basic Controls
 - **Drag freely**: Hold left-click anywhere on the pill to reposition; move near any screen edge for automatic magnetic snapping.
-- **Quick menu**: Right-click the overlay or the system tray icon to toggle **Standard Mode (3h Sparkline)**, **Animated Mood Emoji**, **Lock & Click-Through**, **Reset Position**, or **Auto-Start**.
+- **Quick menu**: Right-click the overlay or the system tray icon to switch **Sticker** (`Off / Mood Emoji / Dynamic Flame`), toggle **Show APM Number** or **3h Peak Sparkline**, **Lock & Click-Through**, **Reset Position**, or **Auto-Start**.
 - **Unlock click-through**: When click-through lock is enabled, clicks pass directly to windows underneath — uncheck it anytime from the system tray menu.
 
 ---
 
-## Mood Progression & Speed Tiers
+## Dynamic Stickers & Speed Tiers
 
-| APM Range | Mood Emoji | Animation Feel | Dynamic Color Tier |
+| APM Range | Mood Emoji | Dynamic Flame | Dynamic Color Tier |
 | --- | :---: | --- | --- |
-| `0` | 😴 | Peaceful sleeping with floating `Zzz` | Theme default |
-| `1 – 59` | 😌 | Calm relaxed breathing | Theme default |
-| `60 – 79` | 🤨 | Focused raised eyebrow | Theme default |
-| `80 – 119` | 🤨 | Focused raised eyebrow | Sky / Deep Blue (`80+`) |
-| `120 – 159` | 😤 | Steaming white puffs + subtle tremble | Sky / Deep Blue (`80+`) |
-| `160 – 179` | 😤 | Steaming white puffs + subtle tremble | Amber (`160+`) |
-| `180 – 239` | 😡 | Fiery red rage + pronounced shake | Amber (`160+`) |
-| `240+` | 🤬 | Full crimson rage `#$!@` + rapid tremble | Coral Red (`240+`) |
+| `0` | 😴 Sleeping `Zzz` | Quiet glowing ember (`0.42x`, `0.55x` speed) | Theme default |
+| `1 – 79` | 😌 → 🤨 Relaxed / Focused | Warm growing flame (`0.42x → 0.74x`) | Theme default |
+| `80 – 159` | 🤨 → 😤 Steaming puffs | Blazing flame + rising sparks (`0.74x → 0.96x`) | Sky / Deep Blue (`80+`) |
+| `160 – 199` | 😤 → 😡 Heating up | Roaring flame + sparks + heat sway | Amber (`160+`) |
+| `200 – 239` | 😡 Fiery red rage | White-hot inferno + dense embers (`1.04x → 1.14x`) | Amber (`160+`) |
+| `240+` | 🤬 Crimson fury `#$!@` | Towering max inferno (`1.18x`, `2.0x` speed) | Coral Red (`240+`) |
 
 ---
 

@@ -204,7 +204,7 @@
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="背景色与透明度微调" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock Text="背景色、透明度与整体尺寸" Style="{StaticResource SectionTitleStyle}" />
 
                     <WrapPanel x:Name="SwatchPanel" Margin="0,0,0,10" />
 
@@ -246,7 +246,7 @@
                                 Click="ColorPickerButton_Click" />
                     </Grid>
 
-                    <Grid>
+                    <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -276,36 +276,61 @@
                                    Foreground="#E2E8F0"
                                    FontFamily="Consolas, Segoe UI" />
                     </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="整体尺寸"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CBD5E1" />
+                        <UniformGrid x:Name="SizePresetGrid" Grid.Column="1" Columns="3" />
+                    </Grid>
                 </StackPanel>
             </Border>
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="显示模式、尺寸与统计窗口" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock Text="1. 贴图模块（独立开关与动图主题）" Style="{StaticResource SectionTitleStyle}" />
+                    <UniformGrid x:Name="StickerModeGrid" Columns="3" />
+                    <TextBlock Text="情绪 Emoji 越快越愤怒 · 动态火焰随手速持续增大并加速燃烧"
+                               FontSize="11"
+                               Foreground="#94A3B8"
+                               Margin="3,7,0,0" />
+                </StackPanel>
+            </Border>
 
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="74" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0"
-                                   Text="显示模式"
-                                   VerticalAlignment="Center"
-                                   Foreground="#CBD5E1" />
-                        <UniformGrid x:Name="DisplayModeGrid" Grid.Column="1" Columns="2" />
-                    </Grid>
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="2. APM 数字模块" Style="{StaticResource SectionTitleStyle}" />
 
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="74" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0"
-                                   Text="字号尺寸"
-                                   VerticalAlignment="Center"
-                                   Foreground="#CBD5E1" />
-                        <UniformGrid x:Name="SizePresetGrid" Grid.Column="1" Columns="3" />
-                    </Grid>
+                    <UniformGrid Columns="2" Margin="0,0,0,7">
+                        <CheckBox x:Name="ShowApmNumberCheckBox"
+                                  Content="显示 APM 数字"
+                                  Foreground="#E2E8F0"
+                                  Checked="ShowApmNumberCheckBox_Changed"
+                                  Unchecked="ShowApmNumberCheckBox_Changed" />
+                        <CheckBox x:Name="ShowApmUnitCheckBox"
+                                  Content="显示 “APM” 单位"
+                                  Foreground="#E2E8F0"
+                                  Checked="ShowApmUnitCheckBox_Changed"
+                                  Unchecked="ShowApmUnitCheckBox_Changed" />
+                    </UniformGrid>
+
+                    <CheckBox x:Name="SpeedColoringCheckBox"
+                              Content="按 APM 阈值自动变色（80 / 160 / 240+）"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
+                              Checked="SpeedColoringCheckBox_Changed"
+                              Unchecked="SpeedColoringCheckBox_Changed" />
+                    <CheckBox x:Name="IgnoreRepeatedSameKeyCheckBox"
+                              Content="忽略连续重复按键输入（如连按空格不计入）"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,10"
+                              Checked="IgnoreRepeatedSameKeyCheckBox_Changed"
+                              Unchecked="IgnoreRepeatedSameKeyCheckBox_Changed" />
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -323,33 +348,14 @@
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="统计规则与窗口交互" Style="{StaticResource SectionTitleStyle}" />
-                    <CheckBox x:Name="ShowMoodEmojiCheckBox"
-                              Foreground="#E2E8F0"
-                              Margin="0,0,0,7"
-                              Checked="ShowMoodEmojiCheckBox_Changed"
-                              Unchecked="ShowMoodEmojiCheckBox_Changed">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="显示动态情绪 Emoji（越快越愤怒）"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,6,0" />
-                            <StackPanel x:Name="EmojiPreviewStrip"
-                                        Orientation="Horizontal"
-                                        VerticalAlignment="Center" />
-                        </StackPanel>
-                    </CheckBox>
-                    <CheckBox x:Name="SpeedColoringCheckBox"
-                              Content="按 APM 阈值自动变色（80 / 160 / 240+）"
-                              Foreground="#E2E8F0"
-                              Margin="0,0,0,7"
-                              Checked="SpeedColoringCheckBox_Changed"
-                              Unchecked="SpeedColoringCheckBox_Changed" />
-                    <CheckBox x:Name="IgnoreRepeatedSameKeyCheckBox"
-                              Content="忽略连续重复按键输入（如连按空格不计入）"
-                              Foreground="#E2E8F0"
-                              Margin="0,0,0,7"
-                              Checked="IgnoreRepeatedSameKeyCheckBox_Changed"
-                              Unchecked="IgnoreRepeatedSameKeyCheckBox_Changed" />
+                    <TextBlock Text="3. 统计图模块" Style="{StaticResource SectionTitleStyle}" />
+                    <UniformGrid x:Name="ChartModeGrid" Columns="2" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="窗口交互与系统" Style="{StaticResource SectionTitleStyle}" />
                     <CheckBox x:Name="SnapToEdgesCheckBox"
                               Content="拖动到屏幕边缘时自动吸附"
                               Foreground="#E2E8F0"

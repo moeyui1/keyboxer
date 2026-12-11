@@ -38,10 +38,14 @@ public partial class OverlayWindow : Window
     private int _lastDisplayedApm = -1;
     private string _lastAppliedForegroundHex = string.Empty;
     private MoodEmojiState _currentMoodState = MoodEmojiResolver.IdleState;
-    private AnimatedEmojiStrip? _currentEmojiStrip;
-    private TimeSpan _moodStageStartedAt;
-    private int _lastEmojiFrameIndex = -1;
-    private bool _hasInitializedMoodState;
+    private FlameTier _currentFlameTier = FlameTier.Calm;
+    private AnimatedEmojiStrip? _currentStickerStrip;
+    private TimeSpan _lastFrameTickTime;
+    private double _stickerPhaseMs;
+    private double _currentFlameScale = FlameVisualResolver.MinScale;
+    private double _currentFlameOpacity = FlameVisualResolver.MinOpacity;
+    private int _lastStickerFrameIndex = -1;
+    private bool _hasInitializedStickerState;
     private DateTimeOffset _lastChartBucketUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastPeakSaveUtc = DateTimeOffset.MinValue;
     private bool _isPeakHistoryDirty;
@@ -86,8 +90,9 @@ public partial class OverlayWindow : Window
     }
 
     public event EventHandler? OpenSettingsRequested;
-    public event EventHandler? ToggleDisplayModeRequested;
-    public event EventHandler? ToggleMoodEmojiRequested;
+    public event EventHandler<OverlayStickerMode>? SelectStickerModeRequested;
+    public event EventHandler? ToggleApmNumberRequested;
+    public event EventHandler? ToggleChartModeRequested;
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
@@ -139,25 +144,43 @@ public partial class OverlayWindow : Window
             0.0,
             0.0,
             _currentSizeMetrics.Preset == OverlaySizePreset.Large ? 3.5 : 2.0);
+        ApmNumberPanel.Visibility = _currentSettings.ShowApmNumber ? Visibility.Visible : Visibility.Collapsed;
+        ApmUnitTextBlock.Visibility = _currentSettings.ShowApmUnit ? Visibility.Visible : Visibility.Collapsed;
 
-        MoodEmojiImage.Visibility = _currentSettings.ShowMoodEmoji ? Visibility.Visible : Visibility.Collapsed;
-        MoodEmojiImage.Width = _currentSizeMetrics.EmojiFontSize;
-        MoodEmojiImage.Height = _currentSizeMetrics.EmojiFontSize;
-        MoodEmojiImage.Margin = new Thickness(
+        var hasSticker = _currentSettings.StickerMode != OverlayStickerMode.None;
+        var hasChart = _currentSettings.ChartMode != OverlayChartMode.None;
+        var hasNumber = _currentSettings.ShowApmNumber;
+
+        StickerImage.Visibility = hasSticker ? Visibility.Visible : Visibility.Collapsed;
+        StickerImage.Width = _currentSizeMetrics.EmojiFontSize;
+        StickerImage.Height = _currentSizeMetrics.EmojiFontSize;
+        StickerImage.Margin = new Thickness(
             0.0,
             0.0,
-            _currentSizeMetrics.Preset == OverlaySizePreset.Small ? 5.5 : 7.0,
+            hasNumber ? (_currentSizeMetrics.Preset == OverlaySizePreset.Small ? 5.5 : 7.0) : 0.0,
             0.0);
-        if (!_currentSettings.ShowMoodEmoji)
+
+        StickerScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        StickerScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        StickerScaleTransform.ScaleX = 1.0;
+        StickerScaleTransform.ScaleY = 1.0;
+        StickerShakeTransform.X = 0.0;
+        StickerShakeTransform.Y = 0.0;
+        StickerImage.Opacity = 1.0;
+        StickerImage.RenderTransformOrigin = _currentSettings.StickerMode == OverlayStickerMode.Flame
+            ? new System.Windows.Point(0.5, 0.90)
+            : new System.Windows.Point(0.5, 0.5);
+
+        if (!hasSticker)
         {
-            EmojiShakeTransform.X = 0.0;
-            EmojiShakeTransform.Y = 0.0;
-            _currentEmojiStrip = null;
-            _lastEmojiFrameIndex = -1;
+            _currentStickerStrip = null;
+            _lastStickerFrameIndex = -1;
         }
 
-        var isStandardMode = _currentSettings.DisplayMode == OverlayDisplayMode.Standard;
-        StandardChartPanel.Visibility = isStandardMode ? Visibility.Visible : Visibility.Collapsed;
+        StandardChartPanel.Visibility = hasChart ? Visibility.Visible : Visibility.Collapsed;
+        ChartDivider.Visibility = hasChart && (hasSticker || hasNumber)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         PeakLabelTextBlock.FontSize = _currentSizeMetrics.PeakFontSize;
         PeakApmTextBlock.FontSize = _currentSizeMetrics.PeakFontSize;
         SparklineCanvas.Width = _currentSizeMetrics.ChartWidth;
@@ -181,16 +204,20 @@ public partial class OverlayWindow : Window
             OverlayContentPanel.Effect = null;
         }
 
-        StandardModeMenuItem.IsChecked = isStandardMode;
-        MoodEmojiMenuItem.IsChecked = _currentSettings.ShowMoodEmoji;
+        StickerNoneMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.None;
+        StickerEmojiMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.MoodEmoji;
+        StickerFlameMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.Flame;
+        ShowApmNumberMenuItem.IsChecked = _currentSettings.ShowApmNumber;
+        ChartSparklineMenuItem.IsChecked = hasChart;
         LockMenuItem.IsChecked = _currentSettings.IsClickThroughLocked;
         AutoStartMenuItem.IsChecked = _currentSettings.AutoStartEnabled;
 
         _lastAppliedForegroundHex = string.Empty;
-        _hasInitializedMoodState = false;
+        _hasInitializedStickerState = false;
+        _lastFrameTickTime = _monotonicClock.Elapsed;
         var displayedApm = Math.Max(0, _lastDisplayedApm);
         ApplyDynamicForeground(displayedApm);
-        UpdateMoodEmoji(displayedApm, animateTransition: false);
+        UpdateStickerForSettingsOrApm(displayedApm, _apmCalculator.DisplayedApm, animateTransition: false);
         RenderPeakSparkline(DateTimeOffset.UtcNow);
 
         ApplyWindowClickThroughStyle(_currentSettings.IsClickThroughLocked);
@@ -307,7 +334,14 @@ public partial class OverlayWindow : Window
 
     private void RefreshTimer_Tick(object? sender, EventArgs args)
     {
-        var displayedApm = _apmCalculator.Update(_monotonicClock.Elapsed);
+        var elapsed = _monotonicClock.Elapsed;
+        var deltaSeconds = _lastFrameTickTime == TimeSpan.Zero
+            ? 0.033
+            : Math.Clamp((elapsed - _lastFrameTickTime).TotalSeconds, 0.0, 0.25);
+        _lastFrameTickTime = elapsed;
+
+        var displayedApm = _apmCalculator.Update(elapsed);
+        var smoothApm = _apmCalculator.DisplayedApm;
         var nowUtc = DateTimeOffset.UtcNow;
         var currentBucketUtc = HourlyPeakHistory.TruncateToBucket(nowUtc);
 
@@ -316,14 +350,17 @@ public partial class OverlayWindow : Window
             _lastDisplayedApm = displayedApm;
             ApmTextBlock.Text = displayedApm.ToString(CultureInfo.InvariantCulture);
             ApplyDynamicForeground(displayedApm);
-            UpdateMoodEmoji(displayedApm, animateTransition: true);
+            UpdateStickerForSettingsOrApm(displayedApm, smoothApm, animateTransition: true);
         }
 
-        if (_currentSettings.ShowMoodEmoji)
+        if (_currentSettings.StickerMode == OverlayStickerMode.MoodEmoji)
         {
-            var elapsed = _monotonicClock.Elapsed;
-            AdvanceAnimatedEmojiFrame(elapsed);
+            AdvanceStickerFrame(deltaSeconds, playbackSpeed: 1.0);
             UpdateMoodEmojiShake(elapsed.TotalSeconds);
+        }
+        else if (_currentSettings.StickerMode == OverlayStickerMode.Flame)
+        {
+            UpdateFlameAnimation(smoothApm, deltaSeconds, elapsed.TotalSeconds);
         }
 
         var peakChanged = _peakHistory.RecordApm(displayedApm, nowUtc);
@@ -335,7 +372,7 @@ public partial class OverlayWindow : Window
         if (peakChanged || currentBucketUtc != _lastChartBucketUtc)
         {
             _lastChartBucketUtc = currentBucketUtc;
-            if (_currentSettings.DisplayMode == OverlayDisplayMode.Standard)
+            if (_currentSettings.ChartMode != OverlayChartMode.None)
             {
                 RenderPeakSparkline(nowUtc);
             }
@@ -374,57 +411,127 @@ public partial class OverlayWindow : Window
         SparklinePeakDot.Fill = foregroundBrush;
     }
 
-    private void UpdateMoodEmoji(int displayedApm, bool animateTransition)
+    private void UpdateStickerForSettingsOrApm(int displayedApm, double smoothApm, bool animateTransition)
     {
-        if (!_currentSettings.ShowMoodEmoji)
+        if (_currentSettings.StickerMode == OverlayStickerMode.None)
         {
             return;
         }
 
-        var nextMood = MoodEmojiResolver.Resolve(displayedApm);
-        var stageChanged = !_hasInitializedMoodState || nextMood.Stage != _currentMoodState.Stage;
-        _currentMoodState = nextMood;
-        _hasInitializedMoodState = true;
-
-        if (!stageChanged)
+        if (_currentSettings.StickerMode == OverlayStickerMode.MoodEmoji)
         {
+            var nextMood = MoodEmojiResolver.Resolve(displayedApm);
+            var stageChanged = !_hasInitializedStickerState || nextMood.Stage != _currentMoodState.Stage;
+            _currentMoodState = nextMood;
+            _hasInitializedStickerState = true;
+
+            if (!stageChanged)
+            {
+                return;
+            }
+
+            _currentStickerStrip = AnimatedEmojiRepository.GetStrip(nextMood.Stage);
+            _stickerPhaseMs = 0.0;
+            _lastStickerFrameIndex = -1;
+            AdvanceStickerFrame(deltaSeconds: 0.0, playbackSpeed: 1.0);
+
+            if (nextMood.ShakeAmplitude <= 0.0)
+            {
+                StickerShakeTransform.X = 0.0;
+                StickerShakeTransform.Y = 0.0;
+            }
+
+            if (animateTransition)
+            {
+                TriggerEmojiPopAnimation();
+            }
+
             return;
         }
 
-        _currentEmojiStrip = AnimatedEmojiRepository.GetStrip(nextMood.Stage);
-        _moodStageStartedAt = _monotonicClock.Elapsed;
-        _lastEmojiFrameIndex = -1;
-        AdvanceAnimatedEmojiFrame(_moodStageStartedAt);
-
-        if (nextMood.ShakeAmplitude <= 0.0)
+        if (_currentSettings.StickerMode == OverlayStickerMode.Flame)
         {
-            EmojiShakeTransform.X = 0.0;
-            EmojiShakeTransform.Y = 0.0;
-        }
+            var flameState = FlameVisualResolver.Resolve(Math.Max(displayedApm, smoothApm));
+            var tierChanged = !_hasInitializedStickerState || flameState.Tier != _currentFlameTier;
+            if (!_hasInitializedStickerState)
+            {
+                _currentFlameScale = flameState.Scale;
+                _currentFlameOpacity = flameState.Opacity;
+            }
 
-        if (animateTransition)
-        {
-            TriggerEmojiPopAnimation();
+            _currentFlameTier = flameState.Tier;
+            _hasInitializedStickerState = true;
+
+            if (tierChanged)
+            {
+                _currentStickerStrip = AnimatedFlameRepository.GetStrip(flameState.Tier);
+                _lastStickerFrameIndex = -1;
+            }
+
+            StickerScaleTransform.ScaleX = _currentFlameScale;
+            StickerScaleTransform.ScaleY = _currentFlameScale;
+            StickerImage.Opacity = _currentFlameOpacity;
+            AdvanceStickerFrame(deltaSeconds: 0.0, playbackSpeed: flameState.PlaybackSpeed);
         }
     }
 
-    private void AdvanceAnimatedEmojiFrame(TimeSpan now)
+    private void UpdateFlameAnimation(double smoothApm, double deltaSeconds, double elapsedSeconds)
     {
-        if (_currentEmojiStrip is null || _currentEmojiStrip.Frames.Count == 0)
+        var targetFlame = FlameVisualResolver.Resolve(smoothApm);
+        if (!_hasInitializedStickerState || targetFlame.Tier != _currentFlameTier)
+        {
+            _currentFlameTier = targetFlame.Tier;
+            _hasInitializedStickerState = true;
+            _currentStickerStrip = AnimatedFlameRepository.GetStrip(targetFlame.Tier);
+            _lastStickerFrameIndex = -1;
+        }
+
+        var easeAlpha = 1.0 - Math.Exp(-deltaSeconds / 0.14);
+        _currentFlameScale += (targetFlame.Scale - _currentFlameScale) * easeAlpha;
+        _currentFlameOpacity += (targetFlame.Opacity - _currentFlameOpacity) * easeAlpha;
+
+        StickerScaleTransform.ScaleX = _currentFlameScale;
+        StickerScaleTransform.ScaleY = _currentFlameScale;
+        StickerImage.Opacity = _currentFlameOpacity;
+
+        if (targetFlame.SwayAmplitude > 0.0)
+        {
+            var angle = elapsedSeconds * 18.0 * Math.PI * 2.0;
+            StickerShakeTransform.X = Math.Sin(angle) * targetFlame.SwayAmplitude;
+            StickerShakeTransform.Y = Math.Cos(angle * 1.3) * (targetFlame.SwayAmplitude * 0.4);
+        }
+        else if (StickerShakeTransform.X != 0.0 || StickerShakeTransform.Y != 0.0)
+        {
+            StickerShakeTransform.X = 0.0;
+            StickerShakeTransform.Y = 0.0;
+        }
+
+        AdvanceStickerFrame(deltaSeconds, targetFlame.PlaybackSpeed);
+    }
+
+    private void AdvanceStickerFrame(double deltaSeconds, double playbackSpeed)
+    {
+        if (_currentStickerStrip is null || _currentStickerStrip.Frames.Count == 0)
         {
             return;
         }
 
-        var elapsedMs = (now - _moodStageStartedAt).TotalMilliseconds;
-        var frameIndex = AnimatedEmojiStrip.ComputeFrameIndex(
-            elapsedMs,
-            _currentEmojiStrip.Frames.Count,
-            _currentEmojiStrip.FrameDurationMs);
-
-        if (frameIndex != _lastEmojiFrameIndex)
+        _stickerPhaseMs += deltaSeconds * 1000.0 * Math.Max(0.1, playbackSpeed);
+        var loopDurationMs = (double)_currentStickerStrip.Frames.Count * _currentStickerStrip.FrameDurationMs;
+        if (loopDurationMs > 0.0 && _stickerPhaseMs >= loopDurationMs)
         {
-            _lastEmojiFrameIndex = frameIndex;
-            MoodEmojiImage.Source = _currentEmojiStrip.Frames[frameIndex];
+            _stickerPhaseMs %= loopDurationMs;
+        }
+
+        var frameIndex = AnimatedEmojiStrip.ComputeFrameIndex(
+            _stickerPhaseMs,
+            _currentStickerStrip.Frames.Count,
+            _currentStickerStrip.FrameDurationMs);
+
+        if (frameIndex != _lastStickerFrameIndex)
+        {
+            _lastStickerFrameIndex = frameIndex;
+            StickerImage.Source = _currentStickerStrip.Frames[frameIndex];
         }
     }
 
@@ -433,18 +540,18 @@ public partial class OverlayWindow : Window
         var amplitude = _currentMoodState.ShakeAmplitude;
         if (amplitude <= 0.0)
         {
-            if (EmojiShakeTransform.X != 0.0 || EmojiShakeTransform.Y != 0.0)
+            if (StickerShakeTransform.X != 0.0 || StickerShakeTransform.Y != 0.0)
             {
-                EmojiShakeTransform.X = 0.0;
-                EmojiShakeTransform.Y = 0.0;
+                StickerShakeTransform.X = 0.0;
+                StickerShakeTransform.Y = 0.0;
             }
 
             return;
         }
 
         var angle = elapsedSeconds * _currentMoodState.ShakeFrequencyHz * Math.PI * 2.0;
-        EmojiShakeTransform.X = Math.Sin(angle) * amplitude;
-        EmojiShakeTransform.Y = Math.Cos(angle * 1.37) * (amplitude * 0.55);
+        StickerShakeTransform.X = Math.Sin(angle) * amplitude;
+        StickerShakeTransform.Y = Math.Cos(angle * 1.37) * (amplitude * 0.55);
     }
 
     private void TriggerEmojiPopAnimation()
@@ -459,8 +566,8 @@ public partial class OverlayWindow : Window
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
         });
 
-        EmojiScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnimation);
-        EmojiScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnimation);
+        StickerScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnimation);
+        StickerScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnimation);
     }
 
     private void RenderPeakSparkline(DateTimeOffset nowUtc)
@@ -795,14 +902,29 @@ public partial class OverlayWindow : Window
         OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    private void ToggleDisplayModeMenuItem_Click(object sender, RoutedEventArgs args)
+    private void StickerNoneMenuItem_Click(object sender, RoutedEventArgs args)
     {
-        ToggleDisplayModeRequested?.Invoke(this, EventArgs.Empty);
+        SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.None);
     }
 
-    private void ToggleMoodEmojiMenuItem_Click(object sender, RoutedEventArgs args)
+    private void StickerEmojiMenuItem_Click(object sender, RoutedEventArgs args)
     {
-        ToggleMoodEmojiRequested?.Invoke(this, EventArgs.Empty);
+        SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.MoodEmoji);
+    }
+
+    private void StickerFlameMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.Flame);
+    }
+
+    private void ToggleApmNumberMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        ToggleApmNumberRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ToggleChartModeMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        ToggleChartModeRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void ToggleLockMenuItem_Click(object sender, RoutedEventArgs args)

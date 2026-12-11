@@ -41,8 +41,9 @@ public partial class App : System.Windows.Application
 
         _overlayWindow = new OverlayWindow(_settings);
         _overlayWindow.OpenSettingsRequested += (_, _) => OpenSettingsWindow();
-        _overlayWindow.ToggleDisplayModeRequested += (_, _) => ToggleDisplayMode();
-        _overlayWindow.ToggleMoodEmojiRequested += (_, _) => ToggleMoodEmoji();
+        _overlayWindow.SelectStickerModeRequested += (_, mode) => SelectStickerMode(mode);
+        _overlayWindow.ToggleApmNumberRequested += (_, _) => ToggleApmNumber();
+        _overlayWindow.ToggleChartModeRequested += (_, _) => ToggleChartMode();
         _overlayWindow.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
         _overlayWindow.ResetPositionRequested += (_, _) => ResetOverlayPosition();
         _overlayWindow.ToggleAutoStartRequested += (_, _) => SetAutoStartEnabled(!_settings.AutoStartEnabled);
@@ -58,17 +59,14 @@ public partial class App : System.Windows.Application
 
         _trayManager = new TrayManager();
         _trayManager.OpenSettingsRequested += (_, _) => OpenSettingsWindow();
-        _trayManager.ToggleDisplayModeRequested += (_, _) => ToggleDisplayMode();
-        _trayManager.ToggleMoodEmojiRequested += (_, _) => ToggleMoodEmoji();
+        _trayManager.SelectStickerModeRequested += (_, mode) => SelectStickerMode(mode);
+        _trayManager.ToggleApmNumberRequested += (_, _) => ToggleApmNumber();
+        _trayManager.ToggleChartModeRequested += (_, _) => ToggleChartMode();
         _trayManager.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
         _trayManager.ResetPositionRequested += (_, _) => ResetOverlayPosition();
         _trayManager.ToggleAutoStartRequested += (_, _) => SetAutoStartEnabled(!_settings.AutoStartEnabled);
         _trayManager.ExitRequested += (_, _) => Shutdown();
-        _trayManager.UpdateState(
-            _settings.IsClickThroughLocked,
-            _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard,
-            _settings.ShowMoodEmoji);
+        _trayManager.UpdateState(_settings);
 
         _overlayWindow.Show();
     }
@@ -148,11 +146,7 @@ public partial class App : System.Windows.Application
 
         _settings = updatedSettings;
         _overlayWindow?.ApplySettings(_settings);
-        _trayManager?.UpdateState(
-            _settings.IsClickThroughLocked,
-            _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard,
-            _settings.ShowMoodEmoji);
+        _trayManager?.UpdateState(_settings);
 
         if (persist)
         {
@@ -160,30 +154,34 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void ToggleDisplayMode()
+    private void SelectStickerMode(OverlayStickerMode mode)
     {
-        _settings.DisplayMode = _settings.DisplayMode == OverlayDisplayMode.Standard
-            ? OverlayDisplayMode.Minimal
-            : OverlayDisplayMode.Standard;
+        _settings.StickerMode = mode;
+        _settings.Normalize();
         _overlayWindow?.ApplySettings(_settings);
-        _trayManager?.UpdateState(
-            _settings.IsClickThroughLocked,
-            _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard,
-            _settings.ShowMoodEmoji);
+        _trayManager?.UpdateState(_settings);
         _settingsWindow?.SyncExternalSettings(_settings);
         _settingsStore.Save(_settings);
     }
 
-    private void ToggleMoodEmoji()
+    private void ToggleApmNumber()
     {
-        _settings.ShowMoodEmoji = !_settings.ShowMoodEmoji;
+        _settings.ShowApmNumber = !_settings.ShowApmNumber;
+        _settings.Normalize();
         _overlayWindow?.ApplySettings(_settings);
-        _trayManager?.UpdateState(
-            _settings.IsClickThroughLocked,
-            _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard,
-            _settings.ShowMoodEmoji);
+        _trayManager?.UpdateState(_settings);
+        _settingsWindow?.SyncExternalSettings(_settings);
+        _settingsStore.Save(_settings);
+    }
+
+    private void ToggleChartMode()
+    {
+        _settings.ChartMode = _settings.ChartMode == OverlayChartMode.Sparkline3h
+            ? OverlayChartMode.None
+            : OverlayChartMode.Sparkline3h;
+        _settings.Normalize();
+        _overlayWindow?.ApplySettings(_settings);
+        _trayManager?.UpdateState(_settings);
         _settingsWindow?.SyncExternalSettings(_settings);
         _settingsStore.Save(_settings);
     }
@@ -192,11 +190,7 @@ public partial class App : System.Windows.Application
     {
         _settings.IsClickThroughLocked = !_settings.IsClickThroughLocked;
         _overlayWindow?.ApplySettings(_settings);
-        _trayManager?.UpdateState(
-            _settings.IsClickThroughLocked,
-            _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard,
-            _settings.ShowMoodEmoji);
+        _trayManager?.UpdateState(_settings);
         _settingsWindow?.SyncExternalSettings(_settings);
         _settingsStore.Save(_settings);
     }
@@ -218,11 +212,7 @@ public partial class App : System.Windows.Application
         var succeeded = _autoStartService.TrySetEnabled(desiredEnabled);
         _settings.AutoStartEnabled = succeeded ? desiredEnabled : _autoStartService.IsEnabled();
         _overlayWindow?.ApplySettings(_settings);
-        _trayManager?.UpdateState(
-            _settings.IsClickThroughLocked,
-            _settings.AutoStartEnabled,
-            _settings.DisplayMode == OverlayDisplayMode.Standard,
-            _settings.ShowMoodEmoji);
+        _trayManager?.UpdateState(_settings);
         _settingsWindow?.SyncExternalSettings(_settings);
         _settingsStore.Save(_settings);
     }

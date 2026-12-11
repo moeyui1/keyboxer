@@ -12,7 +12,8 @@ namespace KeyBoxer.Views;
 public partial class SettingsWindow : Window
 {
     private readonly Dictionary<string, System.Windows.Controls.Button> _themeButtons = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<OverlayDisplayMode, System.Windows.Controls.RadioButton> _displayModeRadios = new();
+    private readonly Dictionary<OverlayStickerMode, System.Windows.Controls.RadioButton> _stickerModeRadios = new();
+    private readonly Dictionary<OverlayChartMode, System.Windows.Controls.RadioButton> _chartModeRadios = new();
     private readonly Dictionary<OverlaySizePreset, System.Windows.Controls.RadioButton> _sizeRadios = new();
     private readonly Dictionary<int, System.Windows.Controls.RadioButton> _windowRadios = new();
 
@@ -29,8 +30,8 @@ public partial class SettingsWindow : Window
 
         BuildThemeButtons();
         BuildColorSwatches();
-        BuildEmojiPreviewStrip();
-        BuildDisplayModeRadios();
+        BuildStickerModeRadios();
+        BuildChartModeRadios();
         BuildSizePresetRadios();
         BuildWindowSecondsRadios();
         SyncControlsFromSettings(_workingSettings);
@@ -144,34 +145,94 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void BuildEmojiPreviewStrip()
+    private void BuildStickerModeRadios()
     {
-        EmojiPreviewStrip.Children.Clear();
-        MoodEmojiStage[] stages =
+        StickerModeGrid.Children.Clear();
+        _stickerModeRadios.Clear();
+        var radioStyle = (Style)FindResource("SegmentRadioStyle");
+
+        var emojiPreview = AnimatedEmojiRepository.GetStrip(MoodEmojiStage.Furious).PreviewFrame;
+        var flamePreview = AnimatedFlameRepository.GetStrip(FlameTier.Inferno).PreviewFrame;
+
+        (OverlayStickerMode Mode, string Label, ImageSource? Icon)[] options =
         [
-            MoodEmojiStage.Idle,
-            MoodEmojiStage.Relaxed,
-            MoodEmojiStage.Steaming,
-            MoodEmojiStage.Angry,
-            MoodEmojiStage.Furious
+            (OverlayStickerMode.None, "关闭", null),
+            (OverlayStickerMode.MoodEmoji, "情绪 Emoji", emojiPreview),
+            (OverlayStickerMode.Flame, "动态火焰", flamePreview)
         ];
 
-        foreach (var stage in stages)
+        foreach (var option in options)
         {
-            var previewFrame = AnimatedEmojiRepository.GetStrip(stage).PreviewFrame;
-            if (previewFrame is null)
+            object content;
+            if (option.Icon is not null)
             {
-                continue;
+                var row = new StackPanel
+                {
+                    Orientation = System.Windows.Controls.Orientation.Horizontal,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center
+                };
+                row.Children.Add(new System.Windows.Controls.Image
+                {
+                    Source = option.Icon,
+                    Width = 17,
+                    Height = 17,
+                    Margin = new Thickness(0, 0, 5, 0),
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center
+                });
+                row.Children.Add(new TextBlock
+                {
+                    Text = option.Label,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center
+                });
+                content = row;
+            }
+            else
+            {
+                content = option.Label;
             }
 
-            EmojiPreviewStrip.Children.Add(new System.Windows.Controls.Image
+            var radioButton = new System.Windows.Controls.RadioButton
             {
-                Source = previewFrame,
-                Width = 17,
-                Height = 17,
-                Margin = new Thickness(0, 0, 2, 0),
-                VerticalAlignment = System.Windows.VerticalAlignment.Center
-            });
+                Content = content,
+                GroupName = "StickerModeGroup",
+                Tag = option.Mode,
+                Style = radioStyle,
+                Margin = new Thickness(3, 0, 3, 0)
+            };
+
+            radioButton.Checked += StickerModeRadio_Checked;
+            _stickerModeRadios[option.Mode] = radioButton;
+            StickerModeGrid.Children.Add(radioButton);
+        }
+    }
+
+    private void BuildChartModeRadios()
+    {
+        ChartModeGrid.Children.Clear();
+        _chartModeRadios.Clear();
+        var radioStyle = (Style)FindResource("SegmentRadioStyle");
+
+        (OverlayChartMode Mode, string Label)[] options =
+        [
+            (OverlayChartMode.None, "关闭"),
+            (OverlayChartMode.Sparkline3h, "3h 峰值折线图")
+        ];
+
+        foreach (var option in options)
+        {
+            var radioButton = new System.Windows.Controls.RadioButton
+            {
+                Content = option.Label,
+                GroupName = "ChartModeGroup",
+                Tag = option.Mode,
+                Style = radioStyle,
+                Margin = new Thickness(3, 0, 3, 0)
+            };
+
+            radioButton.Checked += ChartModeRadio_Checked;
+            _chartModeRadios[option.Mode] = radioButton;
+            ChartModeGrid.Children.Add(radioButton);
         }
     }
 
@@ -216,35 +277,6 @@ public partial class SettingsWindow : Window
             radioButton.Checked += SizeRadio_Checked;
             _sizeRadios[metrics.Preset] = radioButton;
             SizePresetGrid.Children.Add(radioButton);
-        }
-    }
-
-    private void BuildDisplayModeRadios()
-    {
-        DisplayModeGrid.Children.Clear();
-        _displayModeRadios.Clear();
-        var radioStyle = (Style)FindResource("SegmentRadioStyle");
-
-        (OverlayDisplayMode Mode, string Label)[] displayModes =
-        [
-            (OverlayDisplayMode.Minimal, "极简模式"),
-            (OverlayDisplayMode.Standard, "标准模式（3h 峰值图）")
-        ];
-
-        foreach (var entry in displayModes)
-        {
-            var radioButton = new System.Windows.Controls.RadioButton
-            {
-                Content = entry.Label,
-                GroupName = "DisplayModeGroup",
-                Tag = entry.Mode,
-                Style = radioStyle,
-                Margin = new Thickness(3, 0, 3, 0)
-            };
-
-            radioButton.Checked += DisplayModeRadio_Checked;
-            _displayModeRadios[entry.Mode] = radioButton;
-            DisplayModeGrid.Children.Add(radioButton);
         }
     }
 
@@ -295,9 +327,14 @@ public partial class SettingsWindow : Window
             OpacitySlider.Value = opacityPercent;
             OpacityPercentText.Text = $"{opacityPercent}%";
 
-            if (_displayModeRadios.TryGetValue(settings.DisplayMode, out var displayModeRadio))
+            if (_stickerModeRadios.TryGetValue(settings.StickerMode, out var stickerRadio))
             {
-                displayModeRadio.IsChecked = true;
+                stickerRadio.IsChecked = true;
+            }
+
+            if (_chartModeRadios.TryGetValue(settings.ChartMode, out var chartRadio))
+            {
+                chartRadio.IsChecked = true;
             }
 
             if (_sizeRadios.TryGetValue(settings.SizePreset, out var sizeRadio))
@@ -310,7 +347,9 @@ public partial class SettingsWindow : Window
                 windowRadio.IsChecked = true;
             }
 
-            ShowMoodEmojiCheckBox.IsChecked = settings.ShowMoodEmoji;
+            ShowApmNumberCheckBox.IsChecked = settings.ShowApmNumber;
+            ShowApmUnitCheckBox.IsChecked = settings.ShowApmUnit;
+            ShowApmUnitCheckBox.IsEnabled = settings.ShowApmNumber;
             SpeedColoringCheckBox.IsChecked = settings.EnableSpeedColoring;
             IgnoreRepeatedSameKeyCheckBox.IsChecked = settings.IgnoreRepeatedSameKey;
             SnapToEdgesCheckBox.IsChecked = settings.SnapToScreenEdges;
@@ -469,16 +508,34 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void DisplayModeRadio_Checked(object sender, RoutedEventArgs args)
+    private void StickerModeRadio_Checked(object sender, RoutedEventArgs args)
     {
         if (_isSyncingUi)
         {
             return;
         }
 
-        if (sender is System.Windows.Controls.RadioButton { Tag: OverlayDisplayMode mode })
+        if (sender is System.Windows.Controls.RadioButton { Tag: OverlayStickerMode mode })
         {
-            _workingSettings.DisplayMode = mode;
+            _workingSettings.StickerMode = mode;
+            _workingSettings.Normalize();
+            SyncControlsFromSettings(_workingSettings);
+            NotifySettingsChanged(persist: true);
+        }
+    }
+
+    private void ChartModeRadio_Checked(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        if (sender is System.Windows.Controls.RadioButton { Tag: OverlayChartMode mode })
+        {
+            _workingSettings.ChartMode = mode;
+            _workingSettings.Normalize();
+            SyncControlsFromSettings(_workingSettings);
             NotifySettingsChanged(persist: true);
         }
     }
@@ -497,14 +554,27 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void ShowMoodEmojiCheckBox_Changed(object sender, RoutedEventArgs args)
+    private void ShowApmNumberCheckBox_Changed(object sender, RoutedEventArgs args)
     {
         if (_isSyncingUi)
         {
             return;
         }
 
-        _workingSettings.ShowMoodEmoji = ShowMoodEmojiCheckBox.IsChecked == true;
+        _workingSettings.ShowApmNumber = ShowApmNumberCheckBox.IsChecked == true;
+        _workingSettings.Normalize();
+        SyncControlsFromSettings(_workingSettings);
+        NotifySettingsChanged(persist: true);
+    }
+
+    private void ShowApmUnitCheckBox_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        _workingSettings.ShowApmUnit = ShowApmUnitCheckBox.IsChecked == true;
         NotifySettingsChanged(persist: true);
     }
 
@@ -570,7 +640,10 @@ public partial class SettingsWindow : Window
         _workingSettings.BackgroundColorHex = defaultSettings.BackgroundColorHex;
         _workingSettings.BackgroundOpacity = defaultSettings.BackgroundOpacity;
         _workingSettings.SizePreset = defaultSettings.SizePreset;
-        _workingSettings.DisplayMode = defaultSettings.DisplayMode;
+        _workingSettings.StickerMode = defaultSettings.StickerMode;
+        _workingSettings.ShowApmNumber = defaultSettings.ShowApmNumber;
+        _workingSettings.ShowApmUnit = defaultSettings.ShowApmUnit;
+        _workingSettings.ChartMode = defaultSettings.ChartMode;
         _workingSettings.WindowSeconds = defaultSettings.WindowSeconds;
         _workingSettings.EnableSpeedColoring = defaultSettings.EnableSpeedColoring;
 

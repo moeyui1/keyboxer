@@ -18,5 +18,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets\Emojis\*.png" />
     <EmbeddedResource Include="Assets\Emojis\manifest.json" />
+    <EmbeddedResource Include="Assets\Flames\*.png" />
+    <EmbeddedResource Include="Assets\Flames\manifest.json" />
   </ItemGroup>
 </Project>
