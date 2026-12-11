@@ -12,6 +12,7 @@ namespace KeyBoxer.Views;
 public partial class SettingsWindow : Window
 {
     private readonly Dictionary<string, System.Windows.Controls.Button> _themeButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<OverlayDisplayMode, System.Windows.Controls.RadioButton> _displayModeRadios = new();
     private readonly Dictionary<OverlaySizePreset, System.Windows.Controls.RadioButton> _sizeRadios = new();
     private readonly Dictionary<int, System.Windows.Controls.RadioButton> _windowRadios = new();
 
@@ -28,6 +29,7 @@ public partial class SettingsWindow : Window
 
         BuildThemeButtons();
         BuildColorSwatches();
+        BuildDisplayModeRadios();
         BuildSizePresetRadios();
         BuildWindowSecondsRadios();
         SyncControlsFromSettings(_workingSettings);
@@ -60,8 +62,8 @@ public partial class SettingsWindow : Window
 
             var previewText = new TextBlock
             {
-                Text = "128",
-                FontSize = 15,
+                Text = "128 APM",
+                FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 VerticalAlignment = System.Windows.VerticalAlignment.Center,
@@ -82,8 +84,8 @@ public partial class SettingsWindow : Window
 
             var previewPill = new Border
             {
-                Width = 52,
-                Height = 28,
+                Width = 68,
+                Height = 26,
                 CornerRadius = new CornerRadius(7),
                 Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(previewAlpha, previewRgb.Red, previewRgb.Green, previewRgb.Blue)),
                 BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(borderAlpha, borderRgb.Red, borderRgb.Green, borderRgb.Blue)),
@@ -184,6 +186,35 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void BuildDisplayModeRadios()
+    {
+        DisplayModeGrid.Children.Clear();
+        _displayModeRadios.Clear();
+        var radioStyle = (Style)FindResource("SegmentRadioStyle");
+
+        (OverlayDisplayMode Mode, string Label)[] displayModes =
+        [
+            (OverlayDisplayMode.Minimal, "极简模式"),
+            (OverlayDisplayMode.Standard, "标准模式（24h 峰值图）")
+        ];
+
+        foreach (var entry in displayModes)
+        {
+            var radioButton = new System.Windows.Controls.RadioButton
+            {
+                Content = entry.Label,
+                GroupName = "DisplayModeGroup",
+                Tag = entry.Mode,
+                Style = radioStyle,
+                Margin = new Thickness(3, 0, 3, 0)
+            };
+
+            radioButton.Checked += DisplayModeRadio_Checked;
+            _displayModeRadios[entry.Mode] = radioButton;
+            DisplayModeGrid.Children.Add(radioButton);
+        }
+    }
+
     private void BuildWindowSecondsRadios()
     {
         WindowSecondsGrid.Children.Clear();
@@ -231,6 +262,11 @@ public partial class SettingsWindow : Window
             OpacitySlider.Value = opacityPercent;
             OpacityPercentText.Text = $"{opacityPercent}%";
 
+            if (_displayModeRadios.TryGetValue(settings.DisplayMode, out var displayModeRadio))
+            {
+                displayModeRadio.IsChecked = true;
+            }
+
             if (_sizeRadios.TryGetValue(settings.SizePreset, out var sizeRadio))
             {
                 sizeRadio.IsChecked = true;
@@ -241,6 +277,9 @@ public partial class SettingsWindow : Window
                 windowRadio.IsChecked = true;
             }
 
+            SpeedColoringCheckBox.IsChecked = settings.EnableSpeedColoring;
+            IgnoreRepeatedSameKeyCheckBox.IsChecked = settings.IgnoreRepeatedSameKey;
+            SnapToEdgesCheckBox.IsChecked = settings.SnapToScreenEdges;
             ClickThroughCheckBox.IsChecked = settings.IsClickThroughLocked;
             AutoStartCheckBox.IsChecked = settings.AutoStartEnabled;
         }
@@ -280,7 +319,7 @@ public partial class SettingsWindow : Window
             _workingSettings.BackgroundColorHex = swatchHex;
             if (_workingSettings.BackgroundOpacity <= 0.01)
             {
-                _workingSettings.BackgroundOpacity = 0.84;
+                _workingSettings.BackgroundOpacity = AppSettings.DefaultBackgroundOpacity;
             }
 
             SyncControlsFromSettings(_workingSettings);
@@ -344,7 +383,7 @@ public partial class SettingsWindow : Window
 
             if (_workingSettings.BackgroundOpacity <= 0.01)
             {
-                _workingSettings.BackgroundOpacity = 0.84;
+                _workingSettings.BackgroundOpacity = AppSettings.DefaultBackgroundOpacity;
             }
 
             SyncControlsFromSettings(_workingSettings);
@@ -396,6 +435,20 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void DisplayModeRadio_Checked(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        if (sender is System.Windows.Controls.RadioButton { Tag: OverlayDisplayMode mode })
+        {
+            _workingSettings.DisplayMode = mode;
+            NotifySettingsChanged(persist: true);
+        }
+    }
+
     private void WindowSecondsRadio_Checked(object sender, RoutedEventArgs args)
     {
         if (_isSyncingUi)
@@ -408,6 +461,39 @@ public partial class SettingsWindow : Window
             _workingSettings.WindowSeconds = seconds;
             NotifySettingsChanged(persist: true);
         }
+    }
+
+    private void SpeedColoringCheckBox_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        _workingSettings.EnableSpeedColoring = SpeedColoringCheckBox.IsChecked == true;
+        NotifySettingsChanged(persist: true);
+    }
+
+    private void IgnoreRepeatedSameKeyCheckBox_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        _workingSettings.IgnoreRepeatedSameKey = IgnoreRepeatedSameKeyCheckBox.IsChecked == true;
+        NotifySettingsChanged(persist: true);
+    }
+
+    private void SnapToEdgesCheckBox_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        _workingSettings.SnapToScreenEdges = SnapToEdgesCheckBox.IsChecked == true;
+        NotifySettingsChanged(persist: true);
     }
 
     private void ClickThroughCheckBox_Changed(object sender, RoutedEventArgs args)
@@ -439,7 +525,9 @@ public partial class SettingsWindow : Window
         _workingSettings.BackgroundColorHex = defaultSettings.BackgroundColorHex;
         _workingSettings.BackgroundOpacity = defaultSettings.BackgroundOpacity;
         _workingSettings.SizePreset = defaultSettings.SizePreset;
+        _workingSettings.DisplayMode = defaultSettings.DisplayMode;
         _workingSettings.WindowSeconds = defaultSettings.WindowSeconds;
+        _workingSettings.EnableSpeedColoring = defaultSettings.EnableSpeedColoring;
 
         SyncControlsFromSettings(_workingSettings);
         NotifySettingsChanged(persist: true);

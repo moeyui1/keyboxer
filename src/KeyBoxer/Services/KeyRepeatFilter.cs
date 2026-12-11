@@ -19,13 +19,16 @@ public sealed class KeyRepeatFilter
 
     private readonly Dictionary<PhysicalKeyId, TimeSpan> _pressedKeys = new();
     private readonly TimeSpan _stuckKeyTimeout;
+    private PhysicalKeyId? _lastCountedKeyId;
 
-    public KeyRepeatFilter(TimeSpan? stuckKeyTimeout = null)
+    public KeyRepeatFilter(TimeSpan? stuckKeyTimeout = null, bool ignoreRepeatedSameKey = true)
     {
         _stuckKeyTimeout = stuckKeyTimeout ?? TimeSpan.FromSeconds(1.5);
+        IgnoreRepeatedSameKey = ignoreRepeatedSameKey;
     }
 
     public int ActivePressedCount => _pressedKeys.Count;
+    public bool IgnoreRepeatedSameKey { get; set; }
 
     public bool ProcessEvent(RawKeyEvent keyEvent, TimeSpan timestamp)
     {
@@ -51,16 +54,33 @@ public sealed class KeyRepeatFilter
         {
             var elapsed = timestamp - lastEventTime;
             _pressedKeys[keyId] = timestamp;
-            return elapsed > _stuckKeyTimeout;
+            if (elapsed <= _stuckKeyTimeout)
+            {
+                return false;
+            }
+
+            return AcceptFreshKeyPress(keyId);
         }
 
         _pressedKeys[keyId] = timestamp;
-        return true;
+        return AcceptFreshKeyPress(keyId);
     }
 
     public void Reset()
     {
         _pressedKeys.Clear();
+        _lastCountedKeyId = null;
+    }
+
+    private bool AcceptFreshKeyPress(PhysicalKeyId keyId)
+    {
+        if (IgnoreRepeatedSameKey && _lastCountedKeyId.HasValue && _lastCountedKeyId.Value == keyId)
+        {
+            return false;
+        }
+
+        _lastCountedKeyId = keyId;
+        return true;
     }
 
     private static PhysicalKeyId CreatePhysicalKeyId(RawKeyEvent keyEvent)

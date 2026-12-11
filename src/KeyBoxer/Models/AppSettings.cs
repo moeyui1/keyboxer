@@ -6,12 +6,17 @@ namespace KeyBoxer.Models;
 public sealed class AppSettings
 {
     public static readonly int[] SupportedWindowSeconds = [5, 10, 30, 60];
+    public const double DefaultBackgroundOpacity = 0.60;
 
     public string ThemeId { get; set; } = ThemeCatalog.ObsidianId;
     public string BackgroundColorHex { get; set; } = "#14161B";
-    public double BackgroundOpacity { get; set; } = 0.84;
+    public double BackgroundOpacity { get; set; } = DefaultBackgroundOpacity;
     public OverlaySizePreset SizePreset { get; set; } = OverlaySizePreset.Medium;
+    public OverlayDisplayMode DisplayMode { get; set; } = OverlayDisplayMode.Minimal;
     public int WindowSeconds { get; set; } = 10;
+    public bool EnableSpeedColoring { get; set; } = true;
+    public bool IgnoreRepeatedSameKey { get; set; } = true;
+    public bool SnapToScreenEdges { get; set; } = true;
     public bool IsClickThroughLocked { get; set; }
     public bool AutoStartEnabled { get; set; }
     public double? WindowLeft { get; set; }
@@ -26,7 +31,11 @@ public sealed class AppSettings
             BackgroundColorHex = defaultTheme.BackgroundHex,
             BackgroundOpacity = defaultTheme.BackgroundOpacity,
             SizePreset = OverlaySizePreset.Medium,
+            DisplayMode = OverlayDisplayMode.Minimal,
             WindowSeconds = 10,
+            EnableSpeedColoring = true,
+            IgnoreRepeatedSameKey = true,
+            SnapToScreenEdges = true,
             IsClickThroughLocked = false,
             AutoStartEnabled = false,
             WindowLeft = null,
@@ -42,7 +51,11 @@ public sealed class AppSettings
             BackgroundColorHex = BackgroundColorHex,
             BackgroundOpacity = BackgroundOpacity,
             SizePreset = SizePreset,
+            DisplayMode = DisplayMode,
             WindowSeconds = WindowSeconds,
+            EnableSpeedColoring = EnableSpeedColoring,
+            IgnoreRepeatedSameKey = IgnoreRepeatedSameKey,
+            SnapToScreenEdges = SnapToScreenEdges,
             IsClickThroughLocked = IsClickThroughLocked,
             AutoStartEnabled = AutoStartEnabled,
             WindowLeft = WindowLeft,
@@ -81,6 +94,11 @@ public sealed class AppSettings
         if (!Enum.IsDefined(SizePreset))
         {
             SizePreset = OverlaySizePreset.Medium;
+        }
+
+        if (!Enum.IsDefined(DisplayMode))
+        {
+            DisplayMode = OverlayDisplayMode.Minimal;
         }
 
         if (!SupportedWindowSeconds.Contains(WindowSeconds))

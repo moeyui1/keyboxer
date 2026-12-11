@@ -19,6 +19,19 @@ public sealed class ThemeCatalogTests
             Assert.InRange(theme.BackgroundOpacity, 0.0, 1.0);
             Assert.InRange(theme.BorderOpacity, 0.0, 1.0);
         }
+
+        Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.ObsidianId).BackgroundOpacity, precision: 5);
+        Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.FrostedLightId).BackgroundOpacity, precision: 5);
+        Assert.Equal(0.60, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.CyberNeonId).BackgroundOpacity, precision: 5);
+        Assert.Equal(0.0, ThemeCatalog.GetByIdOrDefault(ThemeCatalog.MinimalTransparentId).BackgroundOpacity, precision: 5);
+    }
+
+    [Fact]
+    public void SizePresets_UseCompactSteppedDownFontSizes()
+    {
+        Assert.Equal(16.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Small).FontSize, precision: 5);
+        Assert.Equal(22.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Medium).FontSize, precision: 5);
+        Assert.Equal(30.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Large).FontSize, precision: 5);
     }
 
     [Theory]

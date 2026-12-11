@@ -23,8 +23,13 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(ThemeCatalog.ObsidianId, settings.ThemeId);
         Assert.Equal("#14161B", settings.BackgroundColorHex);
+        Assert.Equal(0.60, settings.BackgroundOpacity, precision: 5);
         Assert.Equal(10, settings.WindowSeconds);
         Assert.Equal(OverlaySizePreset.Medium, settings.SizePreset);
+        Assert.Equal(OverlayDisplayMode.Minimal, settings.DisplayMode);
+        Assert.True(settings.EnableSpeedColoring);
+        Assert.True(settings.IgnoreRepeatedSameKey);
+        Assert.True(settings.SnapToScreenEdges);
         Assert.False(settings.IsClickThroughLocked);
         Assert.Null(settings.WindowLeft);
         Assert.Null(settings.WindowTop);
@@ -42,7 +47,11 @@ public sealed class SettingsStoreTests : IDisposable
             BackgroundColorHex = "1e293b",
             BackgroundOpacity = 0.65,
             SizePreset = OverlaySizePreset.Large,
+            DisplayMode = OverlayDisplayMode.Standard,
             WindowSeconds = 30,
+            EnableSpeedColoring = false,
+            IgnoreRepeatedSameKey = false,
+            SnapToScreenEdges = false,
             IsClickThroughLocked = true,
             AutoStartEnabled = true,
             WindowLeft = 420.5,
@@ -56,7 +65,11 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("#1E293B", loaded.BackgroundColorHex);
         Assert.Equal(0.65, loaded.BackgroundOpacity, precision: 5);
         Assert.Equal(OverlaySizePreset.Large, loaded.SizePreset);
+        Assert.Equal(OverlayDisplayMode.Standard, loaded.DisplayMode);
         Assert.Equal(30, loaded.WindowSeconds);
+        Assert.False(loaded.EnableSpeedColoring);
+        Assert.False(loaded.IgnoreRepeatedSameKey);
+        Assert.False(loaded.SnapToScreenEdges);
         Assert.True(loaded.IsClickThroughLocked);
         Assert.True(loaded.AutoStartEnabled);
         Assert.Equal(420.5, loaded.WindowLeft);
@@ -104,6 +117,34 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(10, loaded.WindowSeconds);
         Assert.Null(loaded.WindowLeft);
         Assert.Null(loaded.WindowTop);
+    }
+
+    [Fact]
+    public void Load_AppliesNewDefaultsForLegacyV1SettingsJson()
+    {
+        var filePath = Path.Combine(_tempDirectory, "legacy-v1.json");
+        File.WriteAllText(
+            filePath,
+            """
+            {
+              "ThemeId": "CyberNeon",
+              "BackgroundColorHex": "#0B111A",
+              "BackgroundOpacity": 0.55,
+              "SizePreset": "Small",
+              "WindowSeconds": 10
+            }
+            """);
+
+        var store = new SettingsStore(filePath);
+        var loaded = store.Load();
+
+        Assert.Equal(ThemeCatalog.CyberNeonId, loaded.ThemeId);
+        Assert.Equal(0.55, loaded.BackgroundOpacity, precision: 5);
+        Assert.Equal(OverlaySizePreset.Small, loaded.SizePreset);
+        Assert.Equal(OverlayDisplayMode.Minimal, loaded.DisplayMode);
+        Assert.True(loaded.EnableSpeedColoring);
+        Assert.True(loaded.IgnoreRepeatedSameKey);
+        Assert.True(loaded.SnapToScreenEdges);
     }
 
     public void Dispose()

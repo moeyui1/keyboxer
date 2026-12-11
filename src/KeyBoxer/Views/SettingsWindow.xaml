@@ -4,6 +4,7 @@
         Title="KeyBoxer 外观与设置"
         Width="456"
         SizeToContent="Height"
+        MaxHeight="760"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Background="#13161C"
@@ -181,171 +182,203 @@
         </Style>
     </Window.Resources>
 
-    <StackPanel Margin="18,16,18,16">
-        <StackPanel Margin="0,0,0,14">
-            <TextBlock Text="KeyBoxer 外观与设置"
-                       FontSize="18"
-                       FontWeight="SemiBold"
-                       Foreground="#F8FAFC" />
-            <TextBlock Text="修改实时生效于顶部悬浮窗 · 仅统计按键频率，不记录任何输入内容"
-                       FontSize="12"
-                       Foreground="#94A3B8"
-                       Margin="0,3,0,0" />
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="18,16,18,16">
+            <StackPanel Margin="0,0,0,12">
+                <TextBlock Text="KeyBoxer 外观与设置"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Foreground="#F8FAFC" />
+                <TextBlock Text="修改实时生效于顶部悬浮窗 · 仅统计按键频率，不记录任何输入内容"
+                           FontSize="12"
+                           Foreground="#94A3B8"
+                           Margin="0,3,0,0" />
+            </StackPanel>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="内置配色主题" Style="{StaticResource SectionTitleStyle}" />
+                    <UniformGrid x:Name="ThemeGrid" Columns="2" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="背景色与透明度微调" Style="{StaticResource SectionTitleStyle}" />
+
+                    <WrapPanel x:Name="SwatchPanel" Margin="0,0,0,10" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border x:Name="CurrentColorPreview"
+                                Grid.Column="0"
+                                Width="30"
+                                Height="30"
+                                CornerRadius="6"
+                                BorderBrush="#475569"
+                                BorderThickness="1"
+                                Margin="0,0,10,0" />
+
+                        <TextBox x:Name="HexColorTextBox"
+                                 Grid.Column="1"
+                                 Height="30"
+                                 VerticalContentAlignment="Center"
+                                 Padding="8,0"
+                                 FontFamily="Consolas, Segoe UI"
+                                 FontSize="13"
+                                 Background="#12151C"
+                                 Foreground="#F8FAFC"
+                                 CaretBrush="#22F5C8"
+                                 BorderBrush="#334155"
+                                 BorderThickness="1"
+                                 TextChanged="HexColorTextBox_TextChanged"
+                                 LostFocus="HexColorTextBox_LostFocus" />
+
+                        <Button Grid.Column="2"
+                                Content="取色器..."
+                                Margin="10,0,0,0"
+                                Style="{StaticResource ActionButtonStyle}"
+                                Click="ColorPickerButton_Click" />
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="46" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="背景透明度"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CBD5E1"
+                                   Margin="0,0,12,0" />
+                        <Slider x:Name="OpacitySlider"
+                                Grid.Column="1"
+                                Minimum="0"
+                                Maximum="100"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                VerticalAlignment="Center"
+                                ValueChanged="OpacitySlider_ValueChanged"
+                                PreviewMouseLeftButtonUp="OpacitySlider_CommitRequested"
+                                KeyUp="OpacitySlider_KeyUp" />
+                        <TextBlock x:Name="OpacityPercentText"
+                                   Grid.Column="2"
+                                   Text="60%"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   Foreground="#E2E8F0"
+                                   FontFamily="Consolas, Segoe UI" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="显示模式、尺寸与统计窗口" Style="{StaticResource SectionTitleStyle}" />
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="显示模式"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CBD5E1" />
+                        <UniformGrid x:Name="DisplayModeGrid" Grid.Column="1" Columns="2" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="字号尺寸"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CBD5E1" />
+                        <UniformGrid x:Name="SizePresetGrid" Grid.Column="1" Columns="3" />
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="滑动窗口"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CBD5E1" />
+                        <UniformGrid x:Name="WindowSecondsGrid" Grid.Column="1" Columns="4" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="统计规则与窗口交互" Style="{StaticResource SectionTitleStyle}" />
+                    <CheckBox x:Name="SpeedColoringCheckBox"
+                              Content="按 APM 阈值自动变色（80 / 160 / 240+）"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
+                              Checked="SpeedColoringCheckBox_Changed"
+                              Unchecked="SpeedColoringCheckBox_Changed" />
+                    <CheckBox x:Name="IgnoreRepeatedSameKeyCheckBox"
+                              Content="忽略连续重复按键输入（如连按空格不计入）"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
+                              Checked="IgnoreRepeatedSameKeyCheckBox_Changed"
+                              Unchecked="IgnoreRepeatedSameKeyCheckBox_Changed" />
+                    <CheckBox x:Name="SnapToEdgesCheckBox"
+                              Content="拖动到屏幕边缘时自动吸附"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
+                              Checked="SnapToEdgesCheckBox_Changed"
+                              Unchecked="SnapToEdgesCheckBox_Changed" />
+                    <CheckBox x:Name="ClickThroughCheckBox"
+                              Content="锁定位置并开启鼠标穿透（开启后可从系统托盘解除）"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
+                              Checked="ClickThroughCheckBox_Changed"
+                              Unchecked="ClickThroughCheckBox_Changed" />
+                    <CheckBox x:Name="AutoStartCheckBox"
+                              Content="开机自动启动 KeyBoxer"
+                              Foreground="#E2E8F0"
+                              Checked="AutoStartCheckBox_Changed"
+                              Unchecked="AutoStartCheckBox_Changed" />
+                </StackPanel>
+            </Border>
+
+            <Grid Margin="0,2,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0"
+                        Content="恢复默认外观"
+                        Style="{StaticResource ActionButtonStyle}"
+                        Click="ResetAppearanceButton_Click" />
+                <Button Grid.Column="1"
+                        Content="重置窗口位置"
+                        Margin="8,0,0,0"
+                        Style="{StaticResource ActionButtonStyle}"
+                        Click="ResetPositionButton_Click" />
+                <Button Grid.Column="3"
+                        Content="完成"
+                        MinWidth="78"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Click="CloseButton_Click" />
+            </Grid>
         </StackPanel>
-
-        <Border Style="{StaticResource CardBorderStyle}">
-            <StackPanel>
-                <TextBlock Text="内置配色主题" Style="{StaticResource SectionTitleStyle}" />
-                <UniformGrid x:Name="ThemeGrid" Columns="2" />
-            </StackPanel>
-        </Border>
-
-        <Border Style="{StaticResource CardBorderStyle}">
-            <StackPanel>
-                <TextBlock Text="背景色与透明度微调" Style="{StaticResource SectionTitleStyle}" />
-
-                <WrapPanel x:Name="SwatchPanel" Margin="0,0,0,10" />
-
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <Border x:Name="CurrentColorPreview"
-                            Grid.Column="0"
-                            Width="30"
-                            Height="30"
-                            CornerRadius="6"
-                            BorderBrush="#475569"
-                            BorderThickness="1"
-                            Margin="0,0,10,0" />
-
-                    <TextBox x:Name="HexColorTextBox"
-                             Grid.Column="1"
-                             Height="30"
-                             VerticalContentAlignment="Center"
-                             Padding="8,0"
-                             FontFamily="Consolas, Segoe UI"
-                             FontSize="13"
-                             Background="#12151C"
-                             Foreground="#F8FAFC"
-                             CaretBrush="#22F5C8"
-                             BorderBrush="#334155"
-                             BorderThickness="1"
-                             TextChanged="HexColorTextBox_TextChanged"
-                             LostFocus="HexColorTextBox_LostFocus" />
-
-                    <Button Grid.Column="2"
-                            Content="取色器..."
-                            Margin="10,0,0,0"
-                            Style="{StaticResource ActionButtonStyle}"
-                            Click="ColorPickerButton_Click" />
-                </Grid>
-
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="46" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock Grid.Column="0"
-                               Text="背景透明度"
-                               VerticalAlignment="Center"
-                               Foreground="#CBD5E1"
-                               Margin="0,0,12,0" />
-                    <Slider x:Name="OpacitySlider"
-                            Grid.Column="1"
-                            Minimum="0"
-                            Maximum="100"
-                            TickFrequency="1"
-                            IsSnapToTickEnabled="True"
-                            VerticalAlignment="Center"
-                            ValueChanged="OpacitySlider_ValueChanged"
-                            PreviewMouseLeftButtonUp="OpacitySlider_CommitRequested"
-                            KeyUp="OpacitySlider_KeyUp" />
-                    <TextBlock x:Name="OpacityPercentText"
-                               Grid.Column="2"
-                               Text="84%"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Center"
-                               Foreground="#E2E8F0"
-                               FontFamily="Consolas, Segoe UI" />
-                </Grid>
-            </StackPanel>
-        </Border>
-
-        <Border Style="{StaticResource CardBorderStyle}">
-            <StackPanel>
-                <TextBlock Text="悬浮窗尺寸与统计窗口" Style="{StaticResource SectionTitleStyle}" />
-
-                <Grid Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="74" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0"
-                               Text="字号尺寸"
-                               VerticalAlignment="Center"
-                               Foreground="#CBD5E1" />
-                    <UniformGrid x:Name="SizePresetGrid" Grid.Column="1" Columns="3" />
-                </Grid>
-
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="74" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0"
-                               Text="滑动窗口"
-                               VerticalAlignment="Center"
-                               Foreground="#CBD5E1" />
-                    <UniformGrid x:Name="WindowSecondsGrid" Grid.Column="1" Columns="4" />
-                </Grid>
-            </StackPanel>
-        </Border>
-
-        <Border Style="{StaticResource CardBorderStyle}">
-            <StackPanel>
-                <TextBlock Text="窗口交互与系统" Style="{StaticResource SectionTitleStyle}" />
-                <CheckBox x:Name="ClickThroughCheckBox"
-                          Content="锁定位置并开启鼠标穿透（开启后可从系统托盘解除）"
-                          Foreground="#E2E8F0"
-                          Margin="0,0,0,8"
-                          Checked="ClickThroughCheckBox_Changed"
-                          Unchecked="ClickThroughCheckBox_Changed" />
-                <CheckBox x:Name="AutoStartCheckBox"
-                          Content="开机自动启动 KeyBoxer"
-                          Foreground="#E2E8F0"
-                          Checked="AutoStartCheckBox_Changed"
-                          Unchecked="AutoStartCheckBox_Changed" />
-            </StackPanel>
-        </Border>
-
-        <Grid Margin="0,2,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <Button Grid.Column="0"
-                    Content="恢复默认外观"
-                    Style="{StaticResource ActionButtonStyle}"
-                    Click="ResetAppearanceButton_Click" />
-            <Button Grid.Column="1"
-                    Content="重置窗口位置"
-                    Margin="8,0,0,0"
-                    Style="{StaticResource ActionButtonStyle}"
-                    Click="ResetPositionButton_Click" />
-            <Button Grid.Column="3"
-                    Content="完成"
-                    MinWidth="78"
-                    Style="{StaticResource PrimaryButtonStyle}"
-                    Click="CloseButton_Click" />
-        </Grid>
-    </StackPanel>
+    </ScrollViewer>
 </Window>

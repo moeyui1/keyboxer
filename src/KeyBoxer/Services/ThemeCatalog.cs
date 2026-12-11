@@ -16,7 +16,7 @@ public static class ThemeCatalog
             DisplayName: "Obsidian 曜石暗黑",
             Description: "暗黑半透底 · 亮白数字 · 细微描边",
             BackgroundHex: "#14161B",
-            BackgroundOpacity: 0.84,
+            BackgroundOpacity: 0.60,
             ForegroundHex: "#F8FAFC",
             BorderHex: "#FFFFFF",
             BorderOpacity: 0.14,
@@ -42,7 +42,7 @@ public static class ThemeCatalog
             DisplayName: "Frosted Light 雾面浅白",
             Description: "浅白半透底 · 深灰数字 · 轻盈边界",
             BackgroundHex: "#F8FAFC",
-            BackgroundOpacity: 0.88,
+            BackgroundOpacity: 0.60,
             ForegroundHex: "#1E293B",
             BorderHex: "#0F172A",
             BorderOpacity: 0.12,
@@ -55,7 +55,7 @@ public static class ThemeCatalog
             DisplayName: "Cyber Neon 赛博霓虹",
             Description: "深墨背景 · 青绿荧光数字 · 霓虹描边",
             BackgroundHex: "#0B111A",
-            BackgroundOpacity: 0.88,
+            BackgroundOpacity: 0.60,
             ForegroundHex: "#22F5C8",
             BorderHex: "#22F5C8",
             BorderOpacity: 0.40,
@@ -67,9 +67,9 @@ public static class ThemeCatalog
 
     public static readonly IReadOnlyList<OverlaySizeMetrics> SizePresets =
     [
-        new OverlaySizeMetrics(OverlaySizePreset.Small, "小", 22.0, 12.0, 4.0, 10.0, 62.0),
-        new OverlaySizeMetrics(OverlaySizePreset.Medium, "中", 30.0, 16.0, 6.0, 13.0, 82.0),
-        new OverlaySizeMetrics(OverlaySizePreset.Large, "大", 40.0, 22.0, 8.0, 16.0, 108.0)
+        new OverlaySizeMetrics(OverlaySizePreset.Small, "小", 16.0, 8.5, 9.0, 3.0, 8.0, 56.0, 66.0, 16.0, 8.5),
+        new OverlaySizeMetrics(OverlaySizePreset.Medium, "中", 22.0, 10.0, 12.0, 4.0, 10.0, 74.0, 82.0, 20.0, 9.5),
+        new OverlaySizeMetrics(OverlaySizePreset.Large, "大", 30.0, 12.0, 16.0, 6.0, 13.0, 96.0, 98.0, 26.0, 11.0)
     ];
 
     public static readonly IReadOnlyList<string> QuickColorSwatches =

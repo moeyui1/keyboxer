@@ -1,10 +1,13 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using KeyBoxer.Interop;
 using KeyBoxer.Models;
@@ -15,26 +18,46 @@ namespace KeyBoxer.Views;
 
 public partial class OverlayWindow : Window
 {
+    private static readonly TimeSpan PeakHistorySaveInterval = TimeSpan.FromSeconds(5);
+
     private readonly Stopwatch _monotonicClock = Stopwatch.StartNew();
     private readonly KeyRepeatFilter _repeatFilter = new();
     private readonly ApmCalculator _apmCalculator = new();
+    private readonly PeakHistoryStore _peakHistoryStore;
+    private readonly HourlyPeakHistory _peakHistory;
     private readonly DispatcherTimer _refreshTimer;
     private readonly DispatcherTimer _topmostTimer;
 
     private RawKeyboardListener? _keyboardListener;
+    private HwndSource? _hwndSource;
     private IntPtr _windowHandle;
     private AppSettings _currentSettings;
+    private ThemePreset _currentTheme;
+    private OverlaySizeMetrics _currentSizeMetrics;
     private int _lastDisplayedApm = -1;
+    private string _lastAppliedForegroundHex = string.Empty;
+    private DateTimeOffset _lastChartHourUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastPeakSaveUtc = DateTimeOffset.MinValue;
+    private bool _isPeakHistoryDirty;
     private bool _isDragging;
     private bool _isContextMenuOpen;
     private bool _isPositionInitialized;
+    private System.Windows.Point _dragStartCursorScreenPx;
+    private WindowPoint _dragStartWindowPosition;
+    private IReadOnlyList<ScreenRect> _dragWorkAreas = [];
+    private ScreenRect _dragPrimaryWorkArea;
 
-    public OverlayWindow(AppSettings initialSettings)
+    public OverlayWindow(AppSettings initialSettings, PeakHistoryStore? peakHistoryStore = null)
     {
         InitializeComponent();
 
         _currentSettings = initialSettings.Clone();
         _currentSettings.Normalize();
+        _currentTheme = ThemeCatalog.GetByIdOrDefault(_currentSettings.ThemeId);
+        _currentSizeMetrics = ThemeCatalog.GetSizeMetrics(_currentSettings.SizePreset);
+
+        _peakHistoryStore = peakHistoryStore ?? new PeakHistoryStore();
+        _peakHistory = _peakHistoryStore.Load(DateTimeOffset.UtcNow);
 
         _refreshTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
@@ -51,11 +74,13 @@ public partial class OverlayWindow : Window
         ApplySettings(_currentSettings);
 
         Loaded += OverlayWindow_Loaded;
+        SizeChanged += OverlayWindow_SizeChanged;
         SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
         SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
     }
 
     public event EventHandler? OpenSettingsRequested;
+    public event EventHandler? ToggleDisplayModeRequested;
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
@@ -67,10 +92,11 @@ public partial class OverlayWindow : Window
         _currentSettings = settings.Clone();
         _currentSettings.Normalize();
 
-        var theme = ThemeCatalog.GetByIdOrDefault(_currentSettings.ThemeId);
-        var sizeMetrics = ThemeCatalog.GetSizeMetrics(_currentSettings.SizePreset);
+        _currentTheme = ThemeCatalog.GetByIdOrDefault(_currentSettings.ThemeId);
+        _currentSizeMetrics = ThemeCatalog.GetSizeMetrics(_currentSettings.SizePreset);
 
         _apmCalculator.WindowSeconds = _currentSettings.WindowSeconds;
+        _repeatFilter.IgnoreRepeatedSameKey = _currentSettings.IgnoreRepeatedSameKey;
 
         var backgroundRgb = AppSettings.ParseRgbHexOrFallback(_currentSettings.BackgroundColorHex, (20, 22, 27));
         var backgroundAlpha = (byte)Math.Round(Math.Clamp(_currentSettings.BackgroundOpacity, 0.0, 1.0) * 255.0);
@@ -82,64 +108,89 @@ public partial class OverlayWindow : Window
         CapsuleBorder.Background = new SolidColorBrush(
             System.Windows.Media.Color.FromArgb(backgroundAlpha, backgroundRgb.Red, backgroundRgb.Green, backgroundRgb.Blue));
 
-        var borderRgb = AppSettings.ParseRgbHexOrFallback(theme.BorderHex, (255, 255, 255));
-        var borderAlpha = (byte)Math.Round(Math.Clamp(theme.BorderOpacity, 0.0, 1.0) * 255.0);
+        var borderRgb = AppSettings.ParseRgbHexOrFallback(_currentTheme.BorderHex, (255, 255, 255));
+        var borderAlpha = (byte)Math.Round(Math.Clamp(_currentTheme.BorderOpacity, 0.0, 1.0) * 255.0);
         CapsuleBorder.BorderBrush = new SolidColorBrush(
             System.Windows.Media.Color.FromArgb(borderAlpha, borderRgb.Red, borderRgb.Green, borderRgb.Blue));
-        CapsuleBorder.BorderThickness = new Thickness(theme.BorderThickness);
+        CapsuleBorder.BorderThickness = new Thickness(_currentTheme.BorderThickness);
 
         CapsuleBorder.Padding = new Thickness(
-            sizeMetrics.HorizontalPadding,
-            sizeMetrics.VerticalPadding,
-            sizeMetrics.HorizontalPadding,
-            sizeMetrics.VerticalPadding);
-        CapsuleBorder.CornerRadius = new CornerRadius(sizeMetrics.CornerRadius);
-        CapsuleBorder.MinWidth = sizeMetrics.MinWidth;
+            _currentSizeMetrics.HorizontalPadding,
+            _currentSizeMetrics.VerticalPadding,
+            _currentSizeMetrics.HorizontalPadding,
+            _currentSizeMetrics.VerticalPadding);
+        CapsuleBorder.CornerRadius = new CornerRadius(_currentSizeMetrics.CornerRadius);
+        CapsuleBorder.MinWidth = _currentSizeMetrics.MinWidth;
         CapsuleBorder.Cursor = _currentSettings.IsClickThroughLocked
             ? System.Windows.Input.Cursors.Arrow
             : System.Windows.Input.Cursors.SizeAll;
 
-        var foregroundRgb = AppSettings.ParseRgbHexOrFallback(theme.ForegroundHex, (248, 250, 252));
-        ApmTextBlock.FontSize = sizeMetrics.FontSize;
-        ApmTextBlock.Foreground = new SolidColorBrush(
-            System.Windows.Media.Color.FromRgb(foregroundRgb.Red, foregroundRgb.Green, foregroundRgb.Blue));
+        ApmTextBlock.FontSize = _currentSizeMetrics.FontSize;
+        ApmUnitTextBlock.FontSize = _currentSizeMetrics.UnitFontSize;
+        ApmUnitTextBlock.Margin = new Thickness(
+            _currentSizeMetrics.Preset == OverlaySizePreset.Small ? 3.0 : 4.0,
+            0.0,
+            0.0,
+            _currentSizeMetrics.Preset == OverlaySizePreset.Large ? 3.5 : 2.0);
 
-        if (theme.TextShadowOpacity > 0.01 && theme.TextShadowBlurRadius > 0.0)
+        var isStandardMode = _currentSettings.DisplayMode == OverlayDisplayMode.Standard;
+        StandardChartPanel.Visibility = isStandardMode ? Visibility.Visible : Visibility.Collapsed;
+        PeakLabelTextBlock.FontSize = _currentSizeMetrics.PeakFontSize;
+        PeakApmTextBlock.FontSize = _currentSizeMetrics.PeakFontSize;
+        SparklineCanvas.Width = _currentSizeMetrics.ChartWidth;
+        SparklineCanvas.Height = _currentSizeMetrics.ChartHeight;
+
+        if (_currentTheme.TextShadowOpacity > 0.01 && _currentTheme.TextShadowBlurRadius > 0.0)
         {
-            var shadowRgb = AppSettings.ParseRgbHexOrFallback(theme.TextShadowHex, (0, 0, 0));
-            ApmTextBlock.Effect = new DropShadowEffect
+            var shadowRgb = AppSettings.ParseRgbHexOrFallback(_currentTheme.TextShadowHex, (0, 0, 0));
+            var shadowEffect = new DropShadowEffect
             {
                 Color = System.Windows.Media.Color.FromRgb(shadowRgb.Red, shadowRgb.Green, shadowRgb.Blue),
-                Opacity = theme.TextShadowOpacity,
-                BlurRadius = theme.TextShadowBlurRadius,
+                Opacity = _currentTheme.TextShadowOpacity,
+                BlurRadius = _currentTheme.TextShadowBlurRadius,
                 ShadowDepth = 0.0,
                 RenderingBias = RenderingBias.Quality
             };
+            ApmTextBlock.Effect = shadowEffect;
+            ApmUnitTextBlock.Effect = shadowEffect;
         }
         else
         {
             ApmTextBlock.Effect = null;
+            ApmUnitTextBlock.Effect = null;
         }
 
+        StandardModeMenuItem.IsChecked = isStandardMode;
         LockMenuItem.IsChecked = _currentSettings.IsClickThroughLocked;
         AutoStartMenuItem.IsChecked = _currentSettings.AutoStartEnabled;
+
+        _lastAppliedForegroundHex = string.Empty;
+        var displayedApm = Math.Max(0, _lastDisplayedApm);
+        ApplyDynamicForeground(displayedApm);
+        RenderPeakSparkline(DateTimeOffset.UtcNow);
 
         ApplyWindowClickThroughStyle(_currentSettings.IsClickThroughLocked);
 
         if (_isPositionInitialized)
         {
-            ClampCurrentPosition(persistIfMoved: false);
+            Dispatcher.BeginInvoke(() => ClampCurrentPosition(persistIfMoved: false), DispatcherPriority.Loaded);
         }
     }
 
     public void ResetToDefaultPosition()
     {
-        var (width, height) = MeasureCurrentBounds();
+        var visual = MeasureVisualCapsule();
         var primaryWorkArea = GetPrimaryWorkArea();
-        var defaultPoint = WindowPositionClamper.GetDefaultPosition(primaryWorkArea, width, height);
-        Left = defaultPoint.Left;
-        Top = defaultPoint.Top;
-        PositionCommitted?.Invoke(this, defaultPoint);
+        var defaultCapsulePoint = WindowPositionClamper.GetDefaultPosition(
+            primaryWorkArea,
+            visual.Width,
+            visual.Height);
+        var windowPoint = new WindowPoint(
+            defaultCapsulePoint.Left - visual.OffsetLeft,
+            defaultCapsulePoint.Top - visual.OffsetTop);
+        Left = windowPoint.Left;
+        Top = windowPoint.Top;
+        PositionCommitted?.Invoke(this, windowPoint);
     }
 
     protected override void OnSourceInitialized(EventArgs args)
@@ -160,6 +211,8 @@ public partial class OverlayWindow : Window
 
             if (HwndSource.FromHwnd(_windowHandle) is HwndSource hwndSource)
             {
+                _hwndSource = hwndSource;
+                _hwndSource.AddHook(WindowMessageHook);
                 _keyboardListener = new RawKeyboardListener(hwndSource, HandleRawKeyEvent);
             }
         }
@@ -171,9 +224,35 @@ public partial class OverlayWindow : Window
         _topmostTimer.Stop();
         SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
         SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
+        if (_hwndSource is not null)
+        {
+            _hwndSource.RemoveHook(WindowMessageHook);
+            _hwndSource = null;
+        }
+
         _keyboardListener?.Dispose();
         _keyboardListener = null;
+
+        if (_isPeakHistoryDirty)
+        {
+            _peakHistoryStore.Save(_peakHistory, DateTimeOffset.UtcNow);
+            _isPeakHistoryDirty = false;
+        }
+
         base.OnClosed(args);
+    }
+
+    private IntPtr WindowMessageHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == NativeMethods.WmGetMinMaxInfo && lParam != IntPtr.Zero)
+        {
+            var minMaxInfo = Marshal.PtrToStructure<NativeMethods.MinMaxInfo>(lParam);
+            minMaxInfo.MinTrackSize = new NativeMethods.NativePoint { X = 1, Y = 1 };
+            Marshal.StructureToPtr(minMaxInfo, lParam, fDeleteOld: false);
+            handled = true;
+        }
+
+        return IntPtr.Zero;
     }
 
     private void OverlayWindow_Loaded(object sender, RoutedEventArgs args)
@@ -183,6 +262,14 @@ public partial class OverlayWindow : Window
         _refreshTimer.Start();
         _topmostTimer.Start();
         AssertTopMost();
+    }
+
+    private void OverlayWindow_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (_isPositionInitialized && !_isDragging)
+        {
+            ClampCurrentPosition(persistIfMoved: false);
+        }
     }
 
     private void HandleRawKeyEvent(RawKeyEvent keyEvent)
@@ -197,10 +284,125 @@ public partial class OverlayWindow : Window
     private void RefreshTimer_Tick(object? sender, EventArgs args)
     {
         var displayedApm = _apmCalculator.Update(_monotonicClock.Elapsed);
+        var nowUtc = DateTimeOffset.UtcNow;
+        var currentHourUtc = HourlyPeakHistory.TruncateToHour(nowUtc);
+
         if (displayedApm != _lastDisplayedApm)
         {
             _lastDisplayedApm = displayedApm;
             ApmTextBlock.Text = displayedApm.ToString(CultureInfo.InvariantCulture);
+            ApplyDynamicForeground(displayedApm);
+        }
+
+        var peakChanged = _peakHistory.RecordApm(displayedApm, nowUtc);
+        if (peakChanged)
+        {
+            _isPeakHistoryDirty = true;
+        }
+
+        if (peakChanged || currentHourUtc != _lastChartHourUtc)
+        {
+            _lastChartHourUtc = currentHourUtc;
+            if (_currentSettings.DisplayMode == OverlayDisplayMode.Standard)
+            {
+                RenderPeakSparkline(nowUtc);
+            }
+        }
+
+        if (_isPeakHistoryDirty && nowUtc - _lastPeakSaveUtc >= PeakHistorySaveInterval)
+        {
+            _peakHistoryStore.Save(_peakHistory, nowUtc);
+            _lastPeakSaveUtc = nowUtc;
+            _isPeakHistoryDirty = false;
+        }
+    }
+
+    private void ApplyDynamicForeground(int displayedApm)
+    {
+        var resolvedColor = ApmColorResolver.Resolve(displayedApm, _currentSettings, _currentTheme);
+        if (string.Equals(resolvedColor.ForegroundHex, _lastAppliedForegroundHex, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _lastAppliedForegroundHex = resolvedColor.ForegroundHex;
+        var foregroundRgb = AppSettings.ParseRgbHexOrFallback(resolvedColor.ForegroundHex, (248, 250, 252));
+        var foregroundBrush = new SolidColorBrush(
+            System.Windows.Media.Color.FromRgb(foregroundRgb.Red, foregroundRgb.Green, foregroundRgb.Blue));
+        foregroundBrush.Freeze();
+
+        ApmTextBlock.Foreground = foregroundBrush;
+        ApmUnitTextBlock.Foreground = foregroundBrush;
+        ChartDivider.Background = foregroundBrush;
+        PeakLabelTextBlock.Foreground = foregroundBrush;
+        PeakApmTextBlock.Foreground = foregroundBrush;
+        SparklineBaseline.Stroke = foregroundBrush;
+        SparklineLine.Stroke = foregroundBrush;
+        SparklineFill.Fill = foregroundBrush;
+        SparklinePeakDot.Fill = foregroundBrush;
+    }
+
+    private void RenderPeakSparkline(DateTimeOffset nowUtc)
+    {
+        var snapshot = _peakHistory.GetSnapshot(nowUtc);
+        _lastChartHourUtc = snapshot.CurrentHourUtc;
+        PeakApmTextBlock.Text = snapshot.MaxPeakApm.ToString(CultureInfo.InvariantCulture);
+
+        var width = _currentSizeMetrics.ChartWidth;
+        var height = _currentSizeMetrics.ChartHeight;
+        const double horizontalInset = 2.0;
+        const double topInset = 2.5;
+        const double bottomInset = 2.0;
+
+        var usableWidth = Math.Max(1.0, width - horizontalInset * 2.0);
+        var usableHeight = Math.Max(1.0, height - topInset - bottomInset);
+        var baselineY = height - bottomInset;
+
+        SparklineBaseline.X1 = horizontalInset;
+        SparklineBaseline.X2 = width - horizontalInset;
+        SparklineBaseline.Y1 = baselineY;
+        SparklineBaseline.Y2 = baselineY;
+
+        var linePoints = new PointCollection(snapshot.HourlyPeaks.Count);
+        var fillPoints = new PointCollection(snapshot.HourlyPeaks.Count + 2);
+        var pointCount = snapshot.HourlyPeaks.Count;
+        var denominator = Math.Max(1, pointCount - 1);
+
+        var peakPoint = new System.Windows.Point(width - horizontalInset, baselineY);
+
+        for (var index = 0; index < pointCount; index++)
+        {
+            var pointX = horizontalInset + usableWidth * index / denominator;
+            var ratio = snapshot.MaxPeakApm > 0
+                ? (double)snapshot.HourlyPeaks[index] / snapshot.MaxPeakApm
+                : 0.0;
+            var pointY = baselineY - ratio * usableHeight;
+            var point = new System.Windows.Point(pointX, pointY);
+            linePoints.Add(point);
+            fillPoints.Add(point);
+
+            if (index == snapshot.PeakHourIndex)
+            {
+                peakPoint = point;
+            }
+        }
+
+        fillPoints.Add(new System.Windows.Point(horizontalInset + usableWidth, baselineY));
+        fillPoints.Add(new System.Windows.Point(horizontalInset, baselineY));
+
+        SparklineLine.Points = linePoints;
+        SparklineFill.Points = fillPoints;
+
+        if (snapshot.MaxPeakApm > 0 && snapshot.PeakHourIndex >= 0)
+        {
+            var dotSize = SparklinePeakDot.Width;
+            Canvas.SetLeft(SparklinePeakDot, peakPoint.X - dotSize / 2.0);
+            Canvas.SetTop(SparklinePeakDot, peakPoint.Y - dotSize / 2.0);
+            SparklinePeakDot.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SparklinePeakDot.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -251,23 +453,35 @@ public partial class OverlayWindow : Window
 
     private void ApplyInitialPosition()
     {
-        var (width, height) = MeasureCurrentBounds();
+        var visual = MeasureVisualCapsule();
         var primaryWorkArea = GetPrimaryWorkArea();
         var allWorkAreas = GetAllScreenWorkAreas(primaryWorkArea);
 
         WindowPoint targetPoint;
         if (_currentSettings.WindowLeft.HasValue && _currentSettings.WindowTop.HasValue)
         {
-            targetPoint = WindowPositionClamper.Clamp(
-                new WindowPoint(_currentSettings.WindowLeft.Value, _currentSettings.WindowTop.Value),
-                width,
-                height,
+            var desiredCapsule = new WindowPoint(
+                _currentSettings.WindowLeft.Value + visual.OffsetLeft,
+                _currentSettings.WindowTop.Value + visual.OffsetTop);
+            var clampedCapsule = WindowPositionClamper.Clamp(
+                desiredCapsule,
+                visual.Width,
+                visual.Height,
                 allWorkAreas,
                 primaryWorkArea);
+            targetPoint = new WindowPoint(
+                clampedCapsule.Left - visual.OffsetLeft,
+                clampedCapsule.Top - visual.OffsetTop);
         }
         else
         {
-            targetPoint = WindowPositionClamper.GetDefaultPosition(primaryWorkArea, width, height);
+            var defaultCapsule = WindowPositionClamper.GetDefaultPosition(
+                primaryWorkArea,
+                visual.Width,
+                visual.Height);
+            targetPoint = new WindowPoint(
+                defaultCapsule.Left - visual.OffsetLeft,
+                defaultCapsule.Top - visual.OffsetTop);
         }
 
         Left = targetPoint.Left;
@@ -276,35 +490,49 @@ public partial class OverlayWindow : Window
 
     private void ClampCurrentPosition(bool persistIfMoved)
     {
-        var (width, height) = MeasureCurrentBounds();
+        var visual = MeasureVisualCapsule();
         var primaryWorkArea = GetPrimaryWorkArea();
         var allWorkAreas = GetAllScreenWorkAreas(primaryWorkArea);
 
-        var clamped = WindowPositionClamper.Clamp(
-            new WindowPoint(Left, Top),
-            width,
-            height,
+        var currentCapsule = new WindowPoint(Left + visual.OffsetLeft, Top + visual.OffsetTop);
+        var clampedCapsule = WindowPositionClamper.Clamp(
+            currentCapsule,
+            visual.Width,
+            visual.Height,
             allWorkAreas,
             primaryWorkArea);
+        var clampedWindow = new WindowPoint(
+            clampedCapsule.Left - visual.OffsetLeft,
+            clampedCapsule.Top - visual.OffsetTop);
 
-        var moved = Math.Abs(clamped.Left - Left) > 0.5 || Math.Abs(clamped.Top - Top) > 0.5;
+        var moved = Math.Abs(clampedWindow.Left - Left) > 0.5 || Math.Abs(clampedWindow.Top - Top) > 0.5;
         if (moved)
         {
-            Left = clamped.Left;
-            Top = clamped.Top;
+            Left = clampedWindow.Left;
+            Top = clampedWindow.Top;
             if (persistIfMoved)
             {
-                PositionCommitted?.Invoke(this, clamped);
+                PositionCommitted?.Invoke(this, clampedWindow);
             }
         }
     }
 
-    private (double Width, double Height) MeasureCurrentBounds()
+    private (double OffsetLeft, double OffsetTop, double Width, double Height) MeasureVisualCapsule()
     {
         UpdateLayout();
-        var width = ActualWidth > 1.0 ? ActualWidth : 94.0;
-        var height = ActualHeight > 1.0 ? ActualHeight : 56.0;
-        return (width, height);
+        var capsuleWidth = CapsuleBorder.ActualWidth > 1.0 ? CapsuleBorder.ActualWidth : _currentSizeMetrics.MinWidth;
+        var capsuleHeight = CapsuleBorder.ActualHeight > 1.0 ? CapsuleBorder.ActualHeight : 34.0;
+
+        double offsetLeft = 4.0;
+        double offsetTop = 4.0;
+        if (CapsuleBorder.IsLoaded && ActualWidth > 1.0 && ActualHeight > 1.0)
+        {
+            var origin = CapsuleBorder.TranslatePoint(new System.Windows.Point(0, 0), this);
+            offsetLeft = origin.X;
+            offsetTop = origin.Y;
+        }
+
+        return (offsetLeft, offsetTop, capsuleWidth, capsuleHeight);
     }
 
     private static ScreenRect GetPrimaryWorkArea()
@@ -353,16 +581,74 @@ public partial class OverlayWindow : Window
         }
 
         _isDragging = true;
-        try
+        _dragStartCursorScreenPx = PointToScreen(args.GetPosition(this));
+        _dragStartWindowPosition = new WindowPoint(Left, Top);
+        _dragPrimaryWorkArea = GetPrimaryWorkArea();
+        _dragWorkAreas = GetAllScreenWorkAreas(_dragPrimaryWorkArea);
+        CapsuleBorder.CaptureMouse();
+        args.Handled = true;
+    }
+
+    private void CapsuleBorder_MouseMove(object sender, System.Windows.Input.MouseEventArgs args)
+    {
+        if (!_isDragging || args.LeftButton != MouseButtonState.Pressed)
         {
-            DragMove();
+            return;
         }
-        catch (InvalidOperationException)
+
+        var currentCursorScreenPx = PointToScreen(args.GetPosition(this));
+        var deltaPxX = currentCursorScreenPx.X - _dragStartCursorScreenPx.X;
+        var deltaPxY = currentCursorScreenPx.Y - _dragStartCursorScreenPx.Y;
+
+        var dpiScale = VisualTreeHelper.GetDpi(this);
+        var scaleX = dpiScale.DpiScaleX > 0.0 ? dpiScale.DpiScaleX : 1.0;
+        var scaleY = dpiScale.DpiScaleY > 0.0 ? dpiScale.DpiScaleY : 1.0;
+
+        var desiredPosition = new WindowPoint(
+            _dragStartWindowPosition.Left + deltaPxX / scaleX,
+            _dragStartWindowPosition.Top + deltaPxY / scaleY);
+
+        var visual = MeasureVisualCapsule();
+        var desiredCapsule = new WindowPoint(
+            desiredPosition.Left + visual.OffsetLeft,
+            desiredPosition.Top + visual.OffsetTop);
+        var snappedCapsule = WindowPositionClamper.SnapAndClamp(
+            desiredCapsule,
+            visual.Width,
+            visual.Height,
+            _dragWorkAreas,
+            _dragPrimaryWorkArea,
+            snapToEdges: _currentSettings.SnapToScreenEdges);
+
+        Left = snappedCapsule.Left - visual.OffsetLeft;
+        Top = snappedCapsule.Top - visual.OffsetTop;
+    }
+
+    private void CapsuleBorder_MouseLeftButtonUp(object sender, MouseButtonEventArgs args)
+    {
+        if (!_isDragging)
         {
+            return;
         }
-        finally
+
+        FinishDrag();
+        args.Handled = true;
+    }
+
+    private void CapsuleBorder_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs args)
+    {
+        if (_isDragging)
         {
-            _isDragging = false;
+            FinishDrag();
+        }
+    }
+
+    private void FinishDrag()
+    {
+        _isDragging = false;
+        if (CapsuleBorder.IsMouseCaptured)
+        {
+            CapsuleBorder.ReleaseMouseCapture();
         }
 
         ClampCurrentPosition(persistIfMoved: false);
@@ -382,6 +668,11 @@ public partial class OverlayWindow : Window
     private void OpenSettingsMenuItem_Click(object sender, RoutedEventArgs args)
     {
         OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ToggleDisplayModeMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        ToggleDisplayModeRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void ToggleLockMenuItem_Click(object sender, RoutedEventArgs args)

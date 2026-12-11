@@ -8,6 +8,7 @@ public sealed class TrayManager : IDisposable
     private readonly NotifyIcon _notifyIcon;
     private readonly ContextMenuStrip _contextMenu;
     private readonly Icon _trayIcon;
+    private readonly ToolStripMenuItem _standardModeMenuItem;
     private readonly ToolStripMenuItem _lockMenuItem;
     private readonly ToolStripMenuItem _autoStartMenuItem;
     private bool _isDisposed;
@@ -20,6 +21,9 @@ public sealed class TrayManager : IDisposable
         var openSettingsItem = new ToolStripMenuItem("外观与设置...");
         openSettingsItem.Font = new Font(openSettingsItem.Font, System.Drawing.FontStyle.Bold);
         openSettingsItem.Click += (_, _) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+
+        _standardModeMenuItem = new ToolStripMenuItem("标准模式（24h 峰值图）");
+        _standardModeMenuItem.Click += (_, _) => ToggleDisplayModeRequested?.Invoke(this, EventArgs.Empty);
 
         _lockMenuItem = new ToolStripMenuItem("锁定并鼠标穿透");
         _lockMenuItem.Click += (_, _) => ToggleClickThroughRequested?.Invoke(this, EventArgs.Empty);
@@ -35,6 +39,7 @@ public sealed class TrayManager : IDisposable
 
         _contextMenu.Items.Add(openSettingsItem);
         _contextMenu.Items.Add(new ToolStripSeparator());
+        _contextMenu.Items.Add(_standardModeMenuItem);
         _contextMenu.Items.Add(_lockMenuItem);
         _contextMenu.Items.Add(resetPositionItem);
         _contextMenu.Items.Add(_autoStartMenuItem);
@@ -53,18 +58,20 @@ public sealed class TrayManager : IDisposable
     }
 
     public event EventHandler? OpenSettingsRequested;
+    public event EventHandler? ToggleDisplayModeRequested;
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
     public event EventHandler? ExitRequested;
 
-    public void UpdateState(bool isClickThroughLocked, bool isAutoStartEnabled)
+    public void UpdateState(bool isClickThroughLocked, bool isAutoStartEnabled, bool isStandardMode)
     {
         if (_isDisposed)
         {
             return;
         }
 
+        _standardModeMenuItem.Checked = isStandardMode;
         _lockMenuItem.Checked = isClickThroughLocked;
         _autoStartMenuItem.Checked = isAutoStartEnabled;
     }

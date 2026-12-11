@@ -5,6 +5,7 @@ namespace KeyBoxer.Interop;
 internal static class NativeMethods
 {
     internal const int WmInput = 0x00FF;
+    internal const int WmGetMinMaxInfo = 0x0024;
     internal const uint RidInput = 0x10000003;
     internal const uint RimTypeKeyboard = 1;
 
@@ -54,6 +55,23 @@ internal static class NativeMethods
         public ushort VirtualKey;
         public uint Message;
         public uint ExtraInformation;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MinMaxInfo
+    {
+        public NativePoint Reserved;
+        public NativePoint MaxSize;
+        public NativePoint MaxPosition;
+        public NativePoint MinTrackSize;
+        public NativePoint MaxTrackSize;
     }
 
     [DllImport("user32.dll", SetLastError = true)]

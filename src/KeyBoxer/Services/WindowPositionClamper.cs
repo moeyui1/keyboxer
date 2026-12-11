@@ -11,6 +11,7 @@ public readonly record struct WindowPoint(double Left, double Top);
 public static class WindowPositionClamper
 {
     public const double DefaultTopMargin = 24.0;
+    public const double DefaultSnapThreshold = 18.0;
 
     public static WindowPoint GetDefaultPosition(
         ScreenRect primaryWorkArea,
@@ -30,6 +31,24 @@ public static class WindowPositionClamper
         IReadOnlyList<ScreenRect> screenWorkAreas,
         ScreenRect primaryWorkArea)
     {
+        return SnapAndClamp(
+            desiredPosition,
+            windowWidth,
+            windowHeight,
+            screenWorkAreas,
+            primaryWorkArea,
+            snapToEdges: false);
+    }
+
+    public static WindowPoint SnapAndClamp(
+        WindowPoint desiredPosition,
+        double windowWidth,
+        double windowHeight,
+        IReadOnlyList<ScreenRect> screenWorkAreas,
+        ScreenRect primaryWorkArea,
+        bool snapToEdges = true,
+        double snapThreshold = DefaultSnapThreshold)
+    {
         var candidates = screenWorkAreas.Count > 0 ? screenWorkAreas : [primaryWorkArea];
         var windowRect = new ScreenRect(desiredPosition.Left, desiredPosition.Top, windowWidth, windowHeight);
 
@@ -48,7 +67,13 @@ public static class WindowPositionClamper
 
         if (bestOverlapScreen.HasValue)
         {
-            return ClampToSingleScreen(desiredPosition, windowWidth, windowHeight, bestOverlapScreen.Value);
+            return SnapAndClampToSingleScreen(
+                desiredPosition,
+                windowWidth,
+                windowHeight,
+                bestOverlapScreen.Value,
+                snapToEdges,
+                snapThreshold);
         }
 
         var windowCenterX = desiredPosition.Left + windowWidth / 2.0;
@@ -72,7 +97,13 @@ public static class WindowPositionClamper
             }
         }
 
-        return ClampToSingleScreen(desiredPosition, windowWidth, windowHeight, nearestScreen);
+        return SnapAndClampToSingleScreen(
+            desiredPosition,
+            windowWidth,
+            windowHeight,
+            nearestScreen,
+            snapToEdges,
+            snapThreshold);
     }
 
     private static WindowPoint ClampToSingleScreen(
@@ -87,6 +118,44 @@ public static class WindowPositionClamper
         var clampedLeft = Math.Clamp(desired.Left, screen.Left, maxLeft);
         var clampedTop = Math.Clamp(desired.Top, screen.Top, maxTop);
         return new WindowPoint(clampedLeft, clampedTop);
+    }
+
+    private static WindowPoint SnapAndClampToSingleScreen(
+        WindowPoint desired,
+        double windowWidth,
+        double windowHeight,
+        ScreenRect screen,
+        bool snapToEdges,
+        double snapThreshold)
+    {
+        var maxLeft = Math.Max(screen.Left, screen.Right - windowWidth);
+        var maxTop = Math.Max(screen.Top, screen.Bottom - windowHeight);
+
+        var left = Math.Clamp(desired.Left, screen.Left, maxLeft);
+        var top = Math.Clamp(desired.Top, screen.Top, maxTop);
+
+        if (snapToEdges && snapThreshold > 0.0)
+        {
+            if (Math.Abs(left - screen.Left) <= snapThreshold)
+            {
+                left = screen.Left;
+            }
+            else if (Math.Abs(left - maxLeft) <= snapThreshold)
+            {
+                left = maxLeft;
+            }
+
+            if (Math.Abs(top - screen.Top) <= snapThreshold)
+            {
+                top = screen.Top;
+            }
+            else if (Math.Abs(top - maxTop) <= snapThreshold)
+            {
+                top = maxTop;
+            }
+        }
+
+        return new WindowPoint(left, top);
     }
 
     private static double ComputeIntersectionArea(ScreenRect first, ScreenRect second)

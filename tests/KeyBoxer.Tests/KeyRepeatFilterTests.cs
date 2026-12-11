@@ -6,17 +6,38 @@ namespace KeyBoxer.Tests;
 public sealed class KeyRepeatFilterTests
 {
     [Fact]
-    public void ProcessEvent_CountsInitialPressAndIgnoresAutoRepeatUntilRelease()
+    public void ProcessEvent_ByDefaultIgnoresConsecutiveRepeatedSameKeySuchAsSpace()
     {
         var filter = new KeyRepeatFilter();
-        var keyDown = new RawKeyEvent(MakeCode: 0x1E, VirtualKey: 0x41, IsKeyUp: false, IsE0: false, IsE1: false);
-        var keyUp = keyDown with { IsKeyUp = true };
+        var spaceDown = new RawKeyEvent(MakeCode: 0x39, VirtualKey: 0x20, IsKeyUp: false, IsE0: false, IsE1: false);
+        var spaceUp = spaceDown with { IsKeyUp = true };
+        var keyADown = new RawKeyEvent(MakeCode: 0x1E, VirtualKey: 0x41, IsKeyUp: false, IsE0: false, IsE1: false);
+        var keyAUp = keyADown with { IsKeyUp = true };
 
-        Assert.True(filter.ProcessEvent(keyDown, TimeSpan.FromMilliseconds(100)));
-        Assert.False(filter.ProcessEvent(keyDown, TimeSpan.FromMilliseconds(400)));
-        Assert.False(filter.ProcessEvent(keyDown, TimeSpan.FromMilliseconds(430)));
-        Assert.False(filter.ProcessEvent(keyUp, TimeSpan.FromMilliseconds(500)));
-        Assert.True(filter.ProcessEvent(keyDown, TimeSpan.FromMilliseconds(600)));
+        Assert.True(filter.ProcessEvent(spaceDown, TimeSpan.FromMilliseconds(100)));
+        Assert.False(filter.ProcessEvent(spaceUp, TimeSpan.FromMilliseconds(140)));
+        Assert.False(filter.ProcessEvent(spaceDown, TimeSpan.FromMilliseconds(200)));
+        Assert.False(filter.ProcessEvent(spaceUp, TimeSpan.FromMilliseconds(240)));
+        Assert.False(filter.ProcessEvent(spaceDown, TimeSpan.FromMilliseconds(300)));
+        Assert.False(filter.ProcessEvent(spaceUp, TimeSpan.FromMilliseconds(340)));
+
+        Assert.True(filter.ProcessEvent(keyADown, TimeSpan.FromMilliseconds(400)));
+        Assert.False(filter.ProcessEvent(keyAUp, TimeSpan.FromMilliseconds(440)));
+        Assert.True(filter.ProcessEvent(spaceDown, TimeSpan.FromMilliseconds(500)));
+    }
+
+    [Fact]
+    public void ProcessEvent_WhenRepeatedSameKeyAllowed_CountsAfterReleaseButStillFiltersHoldAutoRepeat()
+    {
+        var filter = new KeyRepeatFilter(ignoreRepeatedSameKey: false);
+        var spaceDown = new RawKeyEvent(MakeCode: 0x39, VirtualKey: 0x20, IsKeyUp: false, IsE0: false, IsE1: false);
+        var spaceUp = spaceDown with { IsKeyUp = true };
+
+        Assert.True(filter.ProcessEvent(spaceDown, TimeSpan.FromMilliseconds(100)));
+        Assert.False(filter.ProcessEvent(spaceDown, TimeSpan.FromMilliseconds(400)));
+        Assert.False(filter.ProcessEvent(spaceDown, TimeSpan.FromMilliseconds(430)));
+        Assert.False(filter.ProcessEvent(spaceUp, TimeSpan.FromMilliseconds(500)));
+        Assert.True(filter.ProcessEvent(spaceDown, TimeSpan.FromMilliseconds(600)));
     }
 
     [Fact]
@@ -36,7 +57,7 @@ public sealed class KeyRepeatFilterTests
     [Fact]
     public void ProcessEvent_RecoversWhenKeyUpIsLostPastTimeout()
     {
-        var filter = new KeyRepeatFilter(TimeSpan.FromSeconds(1.5));
+        var filter = new KeyRepeatFilter(TimeSpan.FromSeconds(1.5), ignoreRepeatedSameKey: false);
         var keyDown = new RawKeyEvent(MakeCode: 0x39, VirtualKey: 0x20, IsKeyUp: false, IsE0: false, IsE1: false);
 
         Assert.True(filter.ProcessEvent(keyDown, TimeSpan.FromSeconds(1.0)));
@@ -47,7 +68,7 @@ public sealed class KeyRepeatFilterTests
     [Fact]
     public void ProcessEvent_FallsBackToVirtualKeyWhenMakeCodeIsZero()
     {
-        var filter = new KeyRepeatFilter();
+        var filter = new KeyRepeatFilter(ignoreRepeatedSameKey: false);
         var virtualDown = new RawKeyEvent(MakeCode: 0, VirtualKey: 0x42, IsKeyUp: false, IsE0: false, IsE1: false);
         var virtualUp = virtualDown with { IsKeyUp = true };
 
