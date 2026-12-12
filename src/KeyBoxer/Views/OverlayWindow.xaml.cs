@@ -1126,6 +1126,7 @@ public partial class OverlayWindow : Window
             return;
         }
 
+        var effectiveAnimate = animate && !_isHiddenForFullscreen;
         var shouldCollapse = _edgeAutoHide.Evaluate(new EdgeAutoHideInputs(
             IsFeatureEnabled: _currentSettings.AutoHideAtScreenEdge,
             DockedEdge: _currentDockedEdge,
@@ -1138,12 +1139,12 @@ public partial class OverlayWindow : Window
         {
             if (!_isEdgeCollapsed || _collapsedVisualEdge != _currentDockedEdge)
             {
-                TransitionToEdgeCollapsed(_currentDockedEdge, animate);
+                TransitionToEdgeCollapsed(_currentDockedEdge, effectiveAnimate);
             }
         }
         else if (_isEdgeCollapsed)
         {
-            TransitionToEdgeExpanded(animate);
+            TransitionToEdgeExpanded(effectiveAnimate);
         }
     }
 

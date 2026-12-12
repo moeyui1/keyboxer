@@ -51,7 +51,8 @@ public readonly record struct ForegroundFullscreenProbe(
     PixelRect WindowBounds,
     PixelRect OverlayMonitorBounds,
     PixelRect OverlayWorkAreaBounds,
-    UserNotificationState NotificationState);
+    UserNotificationState NotificationState,
+    bool HasClientAreaFillingWindow = false);
 
 public static class FullscreenAppDetector
 {
@@ -107,12 +108,17 @@ public static class FullscreenAppDetector
             return true;
         }
 
-        if (probe.IsZoomed || probe.HasCaption || probe.HasThickFrame)
+        if (probe.IsZoomed || probe.HasThickFrame)
         {
             return false;
         }
 
-        return true;
+        if (!probe.HasCaption)
+        {
+            return true;
+        }
+
+        return probe.HasClientAreaFillingWindow;
     }
 
     public static bool IsFullscreenAppCoveringOverlay(IntPtr overlayHandle)
@@ -201,9 +207,24 @@ public static class FullscreenAppDetector
             windowBounds = ToPixelRect(extendedBounds);
         }
 
-        if (windowBounds.IsEmpty && NativeMethods.GetWindowRect(foregroundHandle, out var rawWindowBounds))
+        var hasRawBounds = NativeMethods.GetWindowRect(foregroundHandle, out var rawWindowBounds);
+        if (windowBounds.IsEmpty && hasRawBounds)
         {
             windowBounds = ToPixelRect(rawWindowBounds);
+        }
+
+        var hasClientAreaFillingWindow = false;
+        if (hasRawBounds && NativeMethods.GetClientRect(foregroundHandle, out var rawClientBounds))
+        {
+            var rawWidth = rawWindowBounds.Right - rawWindowBounds.Left;
+            var rawHeight = rawWindowBounds.Bottom - rawWindowBounds.Top;
+            var clientWidth = rawClientBounds.Right - rawClientBounds.Left;
+            var clientHeight = rawClientBounds.Bottom - rawClientBounds.Top;
+            hasClientAreaFillingWindow =
+                rawWidth > 0
+                && rawHeight > 0
+                && Math.Abs(rawWidth - clientWidth) <= CoverageTolerancePx
+                && Math.Abs(rawHeight - clientHeight) <= CoverageTolerancePx;
         }
 
         var style = NativeMethods.GetWindowLongPtr(foregroundHandle, NativeMethods.GwlStyle);
@@ -231,7 +252,8 @@ public static class FullscreenAppDetector
             WindowBounds: windowBounds,
             OverlayMonitorBounds: overlayMonitorBounds,
             OverlayWorkAreaBounds: overlayWorkAreaBounds,
-            NotificationState: notificationState);
+            NotificationState: notificationState,
+            HasClientAreaFillingWindow: hasClientAreaFillingWindow);
     }
 
     private static PixelRect ToPixelRect(NativeMethods.NativeRect rect)

@@ -126,6 +126,42 @@ public sealed class FullscreenAppDetectorTests
     }
 
     [Fact]
+    public void ShouldHideOverlay_ReturnsTrue_ForSdl2BorderlessFullscreenGameWithCaptionFlagAndZeroTitlebar()
+    {
+        var probe = CreateBaseProbe() with
+        {
+            WindowClassName = "SDL_app",
+            IsZoomed = false,
+            HasCaption = true,
+            HasThickFrame = false,
+            WindowBounds = PrimaryMonitor,
+            OverlayWorkAreaBounds = PrimaryMonitor,
+            NotificationState = UserNotificationState.Busy,
+            HasClientAreaFillingWindow = true
+        };
+
+        Assert.True(FullscreenAppDetector.ShouldHideOverlay(probe));
+    }
+
+    [Fact]
+    public void ShouldHideOverlay_ReturnsFalse_ForNonResizableFramedDesktopWindowWithRealTitlebar()
+    {
+        var probe = CreateBaseProbe() with
+        {
+            WindowClassName = "SomeDesktopWindow",
+            IsZoomed = false,
+            HasCaption = true,
+            HasThickFrame = false,
+            WindowBounds = PrimaryMonitor,
+            OverlayWorkAreaBounds = PrimaryMonitor,
+            NotificationState = UserNotificationState.AcceptsNotifications,
+            HasClientAreaFillingWindow = false
+        };
+
+        Assert.False(FullscreenAppDetector.ShouldHideOverlay(probe));
+    }
+
+    [Fact]
     public void ShouldHideOverlay_ReturnsTrue_ForExclusiveDirect3dFullscreenOnSameMonitor()
     {
         var probe = CreateBaseProbe() with
