@@ -23,11 +23,25 @@ public partial class OverlayWindow : Window
     private static readonly TimeSpan ActiveRefreshInterval = TimeSpan.FromMilliseconds(33);
     private static readonly TimeSpan IdleStickerRefreshInterval = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan BackgroundCheckInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan CollapseSlideDuration = TimeSpan.FromMilliseconds(260);
+    private static readonly TimeSpan CollapseFadeDuration = TimeSpan.FromMilliseconds(210);
+    private static readonly TimeSpan HandleRevealDelay = TimeSpan.FromMilliseconds(85);
+    private static readonly TimeSpan HandleRevealDuration = TimeSpan.FromMilliseconds(220);
+    private static readonly TimeSpan ExpandSlideDuration = TimeSpan.FromMilliseconds(240);
+    private static readonly TimeSpan ExpandFadeDuration = TimeSpan.FromMilliseconds(190);
+    private static readonly TimeSpan HandleHideDuration = TimeSpan.FromMilliseconds(140);
+    private static readonly TimeSpan HoverNudgeDuration = TimeSpan.FromMilliseconds(120);
     private const int TopmostAssertEveryNTicks = 4;
+
+    private static readonly Geometry ChevronLeftGeometry = CreateFrozenGeometry("M 5.5,1 L 1,5.5 L 5.5,10");
+    private static readonly Geometry ChevronRightGeometry = CreateFrozenGeometry("M 1,1 L 5.5,5.5 L 1,10");
+    private static readonly Geometry ChevronDownGeometry = CreateFrozenGeometry("M 1,1 L 5.5,5.5 L 10,1");
+    private static readonly Geometry ChevronUpGeometry = CreateFrozenGeometry("M 1,5.5 L 5.5,1 L 10,5.5");
 
     private readonly Stopwatch _monotonicClock = Stopwatch.StartNew();
     private readonly KeyRepeatFilter _repeatFilter = new();
     private readonly ApmCalculator _apmCalculator = new();
+    private readonly EdgeAutoHideController _edgeAutoHide = new();
     private readonly PeakHistoryStore _peakHistoryStore;
     private readonly HourlyPeakHistory _peakHistory;
     private readonly DispatcherTimer _refreshTimer;
@@ -58,6 +72,13 @@ public partial class OverlayWindow : Window
     private bool _isContextMenuOpen;
     private bool _isPositionInitialized;
     private bool _isHiddenForFullscreen;
+    private DockedScreenEdge _currentDockedEdge = DockedScreenEdge.None;
+    private DockedScreenEdge _collapsedVisualEdge = DockedScreenEdge.None;
+    private bool _isEdgeCollapsed;
+    private int _edgeAnimationGeneration;
+    private bool _isEdgeHandleHovered;
+    private System.Windows.Media.Brush _edgeHandleNormalBorderBrush = System.Windows.Media.Brushes.Transparent;
+    private System.Windows.Media.Brush _edgeHandleHoverBorderBrush = System.Windows.Media.Brushes.Transparent;
     private string? _availableUpdateTag;
     private int _topmostTickCounter;
     private System.Windows.Point _dragStartCursorScreenPx;
@@ -102,6 +123,7 @@ public partial class OverlayWindow : Window
     public event EventHandler? ToggleApmNumberRequested;
     public event EventHandler? ToggleChartModeRequested;
     public event EventHandler? ToggleClickThroughRequested;
+    public event EventHandler? ToggleAutoHideAtEdgeRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
     public event EventHandler? CheckForUpdatesRequested;
@@ -110,8 +132,21 @@ public partial class OverlayWindow : Window
 
     public void ApplySettings(AppSettings settings)
     {
+        var previousSettings = _currentSettings;
         _currentSettings = settings.Clone();
         _currentSettings.Normalize();
+
+        var visualAppearanceChanged = previousSettings is not null
+            && (!string.Equals(previousSettings.ThemeId, _currentSettings.ThemeId, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(previousSettings.BackgroundColorHex, _currentSettings.BackgroundColorHex, StringComparison.OrdinalIgnoreCase)
+                || Math.Abs(previousSettings.BackgroundOpacity - _currentSettings.BackgroundOpacity) > 0.001
+                || previousSettings.SizePreset != _currentSettings.SizePreset
+                || previousSettings.FontPreset != _currentSettings.FontPreset
+                || previousSettings.StickerMode != _currentSettings.StickerMode
+                || previousSettings.ShowApmNumber != _currentSettings.ShowApmNumber
+                || previousSettings.ShowApmUnit != _currentSettings.ShowApmUnit
+                || previousSettings.ChartMode != _currentSettings.ChartMode
+                || previousSettings.EnableSpeedColoring != _currentSettings.EnableSpeedColoring);
 
         _currentTheme = ThemeCatalog.GetByIdOrDefault(_currentSettings.ThemeId);
         _currentSizeMetrics = ThemeCatalog.GetSizeMetrics(_currentSettings.SizePreset);
@@ -149,6 +184,8 @@ public partial class OverlayWindow : Window
         CapsuleBorder.Cursor = _currentSettings.IsClickThroughLocked
             ? System.Windows.Input.Cursors.Arrow
             : System.Windows.Input.Cursors.SizeAll;
+
+        ApplyEdgeHandleThemeStyling(backgroundRgb, backgroundAlpha, borderRgb, borderAlpha);
 
         ApmTextBlock.FontSize = _currentSizeMetrics.FontSize;
         ApmUnitTextBlock.FontSize = _currentSizeMetrics.UnitFontSize;
@@ -241,6 +278,7 @@ public partial class OverlayWindow : Window
         ShowApmNumberMenuItem.IsChecked = _currentSettings.ShowApmNumber;
         ChartSparklineMenuItem.IsChecked = hasChart;
         LockMenuItem.IsChecked = _currentSettings.IsClickThroughLocked;
+        AutoHideAtEdgeMenuItem.IsChecked = _currentSettings.AutoHideAtScreenEdge;
         AutoStartMenuItem.IsChecked = _currentSettings.AutoStartEnabled;
 
         _lastAppliedForegroundHex = string.Empty;
@@ -257,7 +295,17 @@ public partial class OverlayWindow : Window
 
         if (_isPositionInitialized)
         {
-            Dispatcher.BeginInvoke(() => ClampCurrentPosition(persistIfMoved: false), DispatcherPriority.Loaded);
+            if (_isEdgeCollapsed && _currentSettings.AutoHideAtScreenEdge && visualAppearanceChanged)
+            {
+                _edgeAutoHide.TriggerManualPeek(_monotonicClock.Elapsed, TimeSpan.FromSeconds(4.0));
+            }
+
+            UpdateEdgeAutoHideState(animate: true);
+            Dispatcher.BeginInvoke(() =>
+            {
+                AnchorDockedEdgeAndClamp(persistIfMoved: false);
+                UpdateEdgeAutoHideState(animate: true);
+            }, DispatcherPriority.Loaded);
         }
     }
 
@@ -271,10 +319,12 @@ public partial class OverlayWindow : Window
         ShowApmNumberMenuItem.Header = strings.MenuShowApmNumber;
         ChartSparklineMenuItem.Header = strings.MenuChartSparkline;
         LockMenuItem.Header = strings.MenuLockClickThrough;
+        AutoHideAtEdgeMenuItem.Header = strings.MenuAutoHideAtEdge;
         ResetPositionMenuItem.Header = strings.MenuResetPosition;
         AutoStartMenuItem.Header = strings.MenuAutoStart;
         ApplyUpdateMenuHeader(strings);
         ExitMenuItem.Header = strings.MenuExit;
+        EdgeExpandHandle.ToolTip = strings.EdgeHandleTooltip;
     }
 
     public void SetAvailableUpdate(string? versionTag)
@@ -304,6 +354,9 @@ public partial class OverlayWindow : Window
         Left = windowPoint.Left;
         Top = windowPoint.Top;
         PositionCommitted?.Invoke(this, windowPoint);
+        RefreshDockedEdge();
+        _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
+        UpdateEdgeAutoHideState(animate: true);
         UpdateFullscreenVisibility();
     }
 
@@ -376,7 +429,10 @@ public partial class OverlayWindow : Window
     {
         ApplyInitialPosition();
         _isPositionInitialized = true;
+        RefreshDockedEdge();
+        _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
         UpdateFullscreenVisibility();
+        UpdateEdgeAutoHideState(animate: false);
         UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
         _topmostTimer.Start();
         if (!_isHiddenForFullscreen)
@@ -389,7 +445,12 @@ public partial class OverlayWindow : Window
     {
         if (_isPositionInitialized && !_isDragging)
         {
-            ClampCurrentPosition(persistIfMoved: false);
+            AnchorDockedEdgeAndClamp(persistIfMoved: false);
+            if (_isEdgeCollapsed && _collapsedVisualEdge != DockedScreenEdge.None)
+            {
+                ConfigureEdgeHandleForEdge(_collapsedVisualEdge);
+                SnapCapsuleToHiddenEdgeOffset(_collapsedVisualEdge);
+            }
         }
     }
 
@@ -399,6 +460,7 @@ public partial class OverlayWindow : Window
         if (_repeatFilter.ProcessEvent(keyEvent, now))
         {
             _apmCalculator.RecordKeyPress(now);
+            _edgeAutoHide.RecordInput(now);
             if (_isHiddenForFullscreen)
             {
                 var displayedApm = _apmCalculator.Update(now);
@@ -409,6 +471,11 @@ public partial class OverlayWindow : Window
             }
             else
             {
+                if (_isEdgeCollapsed)
+                {
+                    TransitionToEdgeExpanded(animate: true);
+                }
+
                 EnsureActiveRefreshTimerRunning();
             }
         }
@@ -486,7 +553,9 @@ public partial class OverlayWindow : Window
 
     private void UpdateRefreshTimerSchedule(int displayedApm, double rawApm)
     {
-        if (!_isPositionInitialized || _isHiddenForFullscreen)
+        if (!_isPositionInitialized
+            || _isHiddenForFullscreen
+            || (_isEdgeCollapsed && CapsuleBorder.Visibility == Visibility.Hidden))
         {
             if (_refreshTimer.IsEnabled)
             {
@@ -791,11 +860,12 @@ public partial class OverlayWindow : Window
     private void TopmostTimer_Tick(object? sender, EventArgs args)
     {
         UpdateFullscreenVisibility();
+        UpdateEdgeAutoHideState(animate: true);
 
         if (!_refreshTimer.IsEnabled)
         {
             var nowUtc = DateTimeOffset.UtcNow;
-            if (!_isHiddenForFullscreen && _currentSettings.ChartMode != OverlayChartMode.None)
+            if (!_isHiddenForFullscreen && !_isEdgeCollapsed && _currentSettings.ChartMode != OverlayChartMode.None)
             {
                 var currentBucketUtc = HourlyPeakHistory.TruncateToBucket(nowUtc);
                 if (currentBucketUtc != _lastChartBucketUtc)
@@ -900,7 +970,574 @@ public partial class OverlayWindow : Window
 
         Visibility = Visibility.Visible;
         AssertTopMost();
+        UpdateEdgeAutoHideState(animate: false);
         UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
+    }
+
+    public void PreviewEdgeCollapsedState(DockedScreenEdge edge)
+    {
+        if (edge == DockedScreenEdge.None)
+        {
+            TransitionToEdgeExpanded(animate: false);
+            return;
+        }
+
+        _currentDockedEdge = edge;
+        TransitionToEdgeCollapsed(edge, animate: false);
+    }
+
+    private static Geometry CreateFrozenGeometry(string pathData)
+    {
+        var geometry = Geometry.Parse(pathData);
+        if (geometry.CanFreeze)
+        {
+            geometry.Freeze();
+        }
+
+        return geometry;
+    }
+
+    private void ApplyEdgeHandleThemeStyling(
+        (byte Red, byte Green, byte Blue) backgroundRgb,
+        byte backgroundAlpha,
+        (byte Red, byte Green, byte Blue) borderRgb,
+        byte borderAlpha)
+    {
+        var isTransparentSurface = _currentSettings.BackgroundOpacity < 0.25;
+        var handleBgRgb = isTransparentSurface ? ((byte)20, (byte)22, (byte)27) : backgroundRgb;
+        var handleBgAlpha = isTransparentSurface
+            ? (byte)168
+            : (byte)Math.Max((int)backgroundAlpha, 165);
+        var handleBgBrush = new SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(handleBgAlpha, handleBgRgb.Item1, handleBgRgb.Item2, handleBgRgb.Item3));
+        handleBgBrush.Freeze();
+        EdgeExpandHandle.Background = handleBgBrush;
+
+        var handleBorderAlpha = isTransparentSurface
+            ? (byte)86
+            : (byte)Math.Max((int)borderAlpha, 76);
+        var normalBorder = new SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(handleBorderAlpha, borderRgb.Red, borderRgb.Green, borderRgb.Blue));
+        normalBorder.Freeze();
+        _edgeHandleNormalBorderBrush = normalBorder;
+
+        var hoverAccent = string.Equals(_currentTheme.Id, ThemeCatalog.FrostedLightId, StringComparison.OrdinalIgnoreCase)
+            ? System.Windows.Media.Color.FromArgb(190, 15, 118, 110)
+            : System.Windows.Media.Color.FromArgb(215, 34, 245, 200);
+        var hoverBorder = new SolidColorBrush(hoverAccent);
+        hoverBorder.Freeze();
+        _edgeHandleHoverBorderBrush = hoverBorder;
+
+        EdgeExpandHandle.BorderBrush = _isEdgeHandleHovered ? _edgeHandleHoverBorderBrush : _edgeHandleNormalBorderBrush;
+
+        var chevronRgb = AppSettings.ParseRgbHexOrFallback(_currentTheme.ForegroundHex, (248, 250, 252));
+        var chevronBrush = new SolidColorBrush(
+            System.Windows.Media.Color.FromRgb(chevronRgb.Red, chevronRgb.Green, chevronRgb.Blue));
+        chevronBrush.Freeze();
+        EdgeHandleChevronPath.Stroke = chevronBrush;
+    }
+
+    private void RefreshDockedEdge()
+    {
+        var visual = MeasureVisualCapsule();
+        var primaryWorkArea = GetPrimaryWorkArea();
+        var allWorkAreas = GetAllScreenWorkAreas(primaryWorkArea);
+        var capsulePos = new WindowPoint(Left + visual.OffsetLeft, Top + visual.OffsetTop);
+        var owningScreen = EdgeAutoHideController.FindOwningWorkArea(
+            capsulePos,
+            visual.Width,
+            visual.Height,
+            allWorkAreas,
+            primaryWorkArea);
+        _currentDockedEdge = EdgeAutoHideController.DetectDockedEdge(
+            capsulePos,
+            visual.Width,
+            visual.Height,
+            owningScreen);
+    }
+
+    private void AnchorDockedEdgeAndClamp(bool persistIfMoved)
+    {
+        var visual = MeasureVisualCapsule();
+        var primaryWorkArea = GetPrimaryWorkArea();
+        var allWorkAreas = GetAllScreenWorkAreas(primaryWorkArea);
+        var currentCapsule = new WindowPoint(Left + visual.OffsetLeft, Top + visual.OffsetTop);
+        var owningScreen = EdgeAutoHideController.FindOwningWorkArea(
+            currentCapsule,
+            visual.Width,
+            visual.Height,
+            allWorkAreas,
+            primaryWorkArea);
+
+        var desiredLeft = currentCapsule.Left;
+        var desiredTop = currentCapsule.Top;
+        switch (_currentDockedEdge)
+        {
+            case DockedScreenEdge.Left:
+                desiredLeft = owningScreen.Left;
+                break;
+            case DockedScreenEdge.Right:
+                desiredLeft = owningScreen.Right - visual.Width;
+                break;
+            case DockedScreenEdge.Top:
+                desiredTop = owningScreen.Top;
+                break;
+            case DockedScreenEdge.Bottom:
+                desiredTop = owningScreen.Bottom - visual.Height;
+                break;
+        }
+
+        var clampedCapsule = WindowPositionClamper.Clamp(
+            new WindowPoint(desiredLeft, desiredTop),
+            visual.Width,
+            visual.Height,
+            allWorkAreas,
+            primaryWorkArea);
+        var clampedWindow = new WindowPoint(
+            clampedCapsule.Left - visual.OffsetLeft,
+            clampedCapsule.Top - visual.OffsetTop);
+
+        var moved = Math.Abs(clampedWindow.Left - Left) > 0.5 || Math.Abs(clampedWindow.Top - Top) > 0.5;
+        if (moved)
+        {
+            Left = clampedWindow.Left;
+            Top = clampedWindow.Top;
+            if (persistIfMoved)
+            {
+                PositionCommitted?.Invoke(this, clampedWindow);
+            }
+        }
+
+        RefreshDockedEdge();
+    }
+
+    private void UpdateEdgeAutoHideState(bool animate)
+    {
+        if (!_isPositionInitialized)
+        {
+            return;
+        }
+
+        var shouldCollapse = _edgeAutoHide.Evaluate(new EdgeAutoHideInputs(
+            IsFeatureEnabled: _currentSettings.AutoHideAtScreenEdge,
+            DockedEdge: _currentDockedEdge,
+            IsDragging: _isDragging,
+            IsContextMenuOpen: _isContextMenuOpen,
+            IsFullscreenHidden: _isHiddenForFullscreen,
+            Now: _monotonicClock.Elapsed));
+
+        if (shouldCollapse)
+        {
+            if (!_isEdgeCollapsed || _collapsedVisualEdge != _currentDockedEdge)
+            {
+                TransitionToEdgeCollapsed(_currentDockedEdge, animate);
+            }
+        }
+        else if (_isEdgeCollapsed)
+        {
+            TransitionToEdgeExpanded(animate);
+        }
+    }
+
+    private void ConfigureEdgeHandleForEdge(DockedScreenEdge edge)
+    {
+        var visual = MeasureVisualCapsule();
+        var capsuleWidth = Math.Max(40.0, visual.Width);
+        var capsuleHeight = Math.Max(26.0, visual.Height);
+        var sideWidth = _currentSizeMetrics.Preset switch
+        {
+            OverlaySizePreset.Small => 17.0,
+            OverlaySizePreset.Large => 21.0,
+            _ => 19.0
+        };
+
+        switch (edge)
+        {
+            case DockedScreenEdge.Left:
+                EdgeExpandHandle.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+                EdgeExpandHandle.VerticalAlignment = VerticalAlignment.Center;
+                EdgeExpandHandle.RenderTransformOrigin = new System.Windows.Point(0.0, 0.5);
+                EdgeExpandHandle.Width = sideWidth;
+                EdgeExpandHandle.Height = Math.Clamp(Math.Floor(capsuleHeight - 2.0), 24.0, 42.0);
+                EdgeExpandHandle.CornerRadius = new CornerRadius(0, 8, 8, 0);
+                EdgeExpandHandle.BorderThickness = new Thickness(0, 1, 1, 1);
+                EdgeHandleChevronPath.Data = ChevronRightGeometry;
+                EdgeHandleChevronPath.Width = 7.0;
+                EdgeHandleChevronPath.Height = 11.0;
+                break;
+
+            case DockedScreenEdge.Top:
+                EdgeExpandHandle.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+                EdgeExpandHandle.VerticalAlignment = VerticalAlignment.Top;
+                EdgeExpandHandle.RenderTransformOrigin = new System.Windows.Point(0.5, 0.0);
+                EdgeExpandHandle.Width = Math.Clamp(Math.Floor(capsuleWidth * 0.44), 38.0, 56.0);
+                EdgeExpandHandle.Height = Math.Min(18.0, Math.Max(14.0, Math.Floor(capsuleHeight - 4.0)));
+                EdgeExpandHandle.CornerRadius = new CornerRadius(0, 0, 8, 8);
+                EdgeExpandHandle.BorderThickness = new Thickness(1, 0, 1, 1);
+                EdgeHandleChevronPath.Data = ChevronDownGeometry;
+                EdgeHandleChevronPath.Width = 11.0;
+                EdgeHandleChevronPath.Height = 7.0;
+                break;
+
+            case DockedScreenEdge.Bottom:
+                EdgeExpandHandle.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+                EdgeExpandHandle.VerticalAlignment = VerticalAlignment.Bottom;
+                EdgeExpandHandle.RenderTransformOrigin = new System.Windows.Point(0.5, 1.0);
+                EdgeExpandHandle.Width = Math.Clamp(Math.Floor(capsuleWidth * 0.44), 38.0, 56.0);
+                EdgeExpandHandle.Height = Math.Min(18.0, Math.Max(14.0, Math.Floor(capsuleHeight - 4.0)));
+                EdgeExpandHandle.CornerRadius = new CornerRadius(8, 8, 0, 0);
+                EdgeExpandHandle.BorderThickness = new Thickness(1, 1, 1, 0);
+                EdgeHandleChevronPath.Data = ChevronUpGeometry;
+                EdgeHandleChevronPath.Width = 11.0;
+                EdgeHandleChevronPath.Height = 7.0;
+                break;
+
+            default:
+                EdgeExpandHandle.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+                EdgeExpandHandle.VerticalAlignment = VerticalAlignment.Center;
+                EdgeExpandHandle.RenderTransformOrigin = new System.Windows.Point(1.0, 0.5);
+                EdgeExpandHandle.Width = sideWidth;
+                EdgeExpandHandle.Height = Math.Clamp(Math.Floor(capsuleHeight - 2.0), 24.0, 42.0);
+                EdgeExpandHandle.CornerRadius = new CornerRadius(8, 0, 0, 8);
+                EdgeExpandHandle.BorderThickness = new Thickness(1, 1, 0, 1);
+                EdgeHandleChevronPath.Data = ChevronLeftGeometry;
+                EdgeHandleChevronPath.Width = 7.0;
+                EdgeHandleChevronPath.Height = 11.0;
+                break;
+        }
+    }
+
+    private (double CapsuleX, double CapsuleY, double HandleX, double HandleY) GetOffEdgeOffsets(DockedScreenEdge edge)
+    {
+        var visual = MeasureVisualCapsule();
+        var capsuleX = Math.Max(visual.Width, 64.0) + 6.0;
+        var capsuleY = Math.Max(visual.Height, 30.0) + 6.0;
+        var handleX = Math.Max(EdgeExpandHandle.Width, 18.0) + 4.0;
+        var handleY = Math.Max(EdgeExpandHandle.Height, 16.0) + 4.0;
+
+        return edge switch
+        {
+            DockedScreenEdge.Left => (-capsuleX, 0.0, -handleX, 0.0),
+            DockedScreenEdge.Right => (capsuleX, 0.0, handleX, 0.0),
+            DockedScreenEdge.Top => (0.0, -capsuleY, 0.0, -handleY),
+            DockedScreenEdge.Bottom => (0.0, capsuleY, 0.0, handleY),
+            _ => (0.0, 0.0, 0.0, 0.0)
+        };
+    }
+
+    private void SnapCapsuleToHiddenEdgeOffset(DockedScreenEdge edge)
+    {
+        var offsets = GetOffEdgeOffsets(edge);
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        CapsuleSlideTransform.X = offsets.CapsuleX;
+        CapsuleSlideTransform.Y = offsets.CapsuleY;
+    }
+
+    private void TransitionToEdgeCollapsed(DockedScreenEdge edge, bool animate)
+    {
+        if (edge == DockedScreenEdge.None)
+        {
+            return;
+        }
+
+        var generation = ++_edgeAnimationGeneration;
+        _isEdgeCollapsed = true;
+        _collapsedVisualEdge = edge;
+        ConfigureEdgeHandleForEdge(edge);
+        ResetEdgeHandleHoverVisual(animate: false);
+
+        var offsets = GetOffEdgeOffsets(edge);
+        CapsuleBorder.IsHitTestVisible = false;
+
+        if (!animate)
+        {
+            ClearEdgeAnimations();
+            CapsuleSlideTransform.X = offsets.CapsuleX;
+            CapsuleSlideTransform.Y = offsets.CapsuleY;
+            CapsuleBorder.Opacity = 0.0;
+            CapsuleBorder.Visibility = Visibility.Hidden;
+
+            EdgeHandleSlideTransform.X = 0.0;
+            EdgeHandleSlideTransform.Y = 0.0;
+            EdgeExpandHandle.Opacity = 1.0;
+            EdgeExpandHandle.Visibility = Visibility.Visible;
+            EdgeExpandHandle.IsHitTestVisible = true;
+            UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
+            return;
+        }
+
+        if (EdgeExpandHandle.Visibility != Visibility.Visible)
+        {
+            EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            EdgeExpandHandle.BeginAnimation(OpacityProperty, null);
+            EdgeHandleSlideTransform.X = offsets.HandleX;
+            EdgeHandleSlideTransform.Y = offsets.HandleY;
+            EdgeExpandHandle.Opacity = 0.0;
+            EdgeExpandHandle.Visibility = Visibility.Visible;
+        }
+
+        EdgeExpandHandle.IsHitTestVisible = true;
+
+        var slideEase = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        var fadeEase = new CubicEase { EasingMode = EasingMode.EaseIn };
+
+        var capsuleSlideX = new DoubleAnimation(offsets.CapsuleX, CollapseSlideDuration) { EasingFunction = slideEase };
+        var capsuleSlideY = new DoubleAnimation(offsets.CapsuleY, CollapseSlideDuration) { EasingFunction = slideEase };
+        var capsuleFade = new DoubleAnimation(0.0, CollapseFadeDuration) { EasingFunction = fadeEase };
+
+        capsuleSlideX.Completed += (_, _) =>
+        {
+            if (generation != _edgeAnimationGeneration)
+            {
+                return;
+            }
+
+            CapsuleSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            CapsuleBorder.BeginAnimation(OpacityProperty, null);
+            CapsuleSlideTransform.X = offsets.CapsuleX;
+            CapsuleSlideTransform.Y = offsets.CapsuleY;
+            CapsuleBorder.Opacity = 0.0;
+            CapsuleBorder.Visibility = Visibility.Hidden;
+            UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
+        };
+
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.XProperty, capsuleSlideX);
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, capsuleSlideY);
+        CapsuleBorder.BeginAnimation(OpacityProperty, capsuleFade);
+
+        var handleEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var handleSlideX = new DoubleAnimation(0.0, HandleRevealDuration)
+        {
+            BeginTime = HandleRevealDelay,
+            EasingFunction = handleEase
+        };
+        var handleSlideY = new DoubleAnimation(0.0, HandleRevealDuration)
+        {
+            BeginTime = HandleRevealDelay,
+            EasingFunction = handleEase
+        };
+        var handleFade = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(180))
+        {
+            BeginTime = HandleRevealDelay,
+            EasingFunction = handleEase
+        };
+
+        handleSlideX.Completed += (_, _) =>
+        {
+            if (generation != _edgeAnimationGeneration)
+            {
+                return;
+            }
+
+            EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            EdgeExpandHandle.BeginAnimation(OpacityProperty, null);
+            EdgeHandleSlideTransform.X = 0.0;
+            EdgeHandleSlideTransform.Y = 0.0;
+            EdgeExpandHandle.Opacity = 1.0;
+        };
+
+        EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.XProperty, handleSlideX);
+        EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.YProperty, handleSlideY);
+        EdgeExpandHandle.BeginAnimation(OpacityProperty, handleFade);
+    }
+
+    private void TransitionToEdgeExpanded(bool animate)
+    {
+        var generation = ++_edgeAnimationGeneration;
+        var previousEdge = _collapsedVisualEdge != DockedScreenEdge.None
+            ? _collapsedVisualEdge
+            : _currentDockedEdge;
+        var wasHidden = CapsuleBorder.Visibility != Visibility.Visible;
+
+        _isEdgeCollapsed = false;
+        _collapsedVisualEdge = DockedScreenEdge.None;
+        EdgeExpandHandle.IsHitTestVisible = false;
+        ResetEdgeHandleHoverVisual(animate: false);
+
+        var elapsed = _monotonicClock.Elapsed;
+        _lastFrameTickTime = elapsed;
+        var displayedApm = _apmCalculator.Update(elapsed);
+        var smoothApm = _apmCalculator.DisplayedApm;
+        _lastDisplayedApm = displayedApm;
+        ApmTextBlock.Text = displayedApm.ToString(CultureInfo.InvariantCulture);
+        ApplyDynamicForeground(displayedApm);
+        UpdateStickerForSettingsOrApm(displayedApm, smoothApm, animateTransition: false);
+        if (_currentSettings.ChartMode != OverlayChartMode.None)
+        {
+            RenderPeakSparkline(DateTimeOffset.UtcNow);
+        }
+
+        CapsuleBorder.Visibility = Visibility.Visible;
+        CapsuleBorder.IsHitTestVisible = true;
+        UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
+
+        if (!animate || previousEdge == DockedScreenEdge.None)
+        {
+            ClearEdgeAnimations();
+            CapsuleSlideTransform.X = 0.0;
+            CapsuleSlideTransform.Y = 0.0;
+            CapsuleBorder.Opacity = 1.0;
+
+            EdgeHandleSlideTransform.X = 0.0;
+            EdgeHandleSlideTransform.Y = 0.0;
+            EdgeExpandHandle.Opacity = 0.0;
+            EdgeExpandHandle.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var offsets = GetOffEdgeOffsets(previousEdge);
+        if (wasHidden)
+        {
+            CapsuleSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            CapsuleBorder.BeginAnimation(OpacityProperty, null);
+            CapsuleSlideTransform.X = offsets.CapsuleX;
+            CapsuleSlideTransform.Y = offsets.CapsuleY;
+            CapsuleBorder.Opacity = 0.0;
+        }
+
+        var expandEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var capsuleSlideX = new DoubleAnimation(0.0, ExpandSlideDuration) { EasingFunction = expandEase };
+        var capsuleSlideY = new DoubleAnimation(0.0, ExpandSlideDuration) { EasingFunction = expandEase };
+        var capsuleFade = new DoubleAnimation(1.0, ExpandFadeDuration) { EasingFunction = expandEase };
+
+        capsuleSlideX.Completed += (_, _) =>
+        {
+            if (generation != _edgeAnimationGeneration)
+            {
+                return;
+            }
+
+            CapsuleSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            CapsuleBorder.BeginAnimation(OpacityProperty, null);
+            CapsuleSlideTransform.X = 0.0;
+            CapsuleSlideTransform.Y = 0.0;
+            CapsuleBorder.Opacity = 1.0;
+        };
+
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.XProperty, capsuleSlideX);
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, capsuleSlideY);
+        CapsuleBorder.BeginAnimation(OpacityProperty, capsuleFade);
+
+        if (EdgeExpandHandle.Visibility == Visibility.Visible)
+        {
+            var hideEase = new CubicEase { EasingMode = EasingMode.EaseIn };
+            var handleSlideX = new DoubleAnimation(offsets.HandleX, HandleHideDuration) { EasingFunction = hideEase };
+            var handleSlideY = new DoubleAnimation(offsets.HandleY, HandleHideDuration) { EasingFunction = hideEase };
+            var handleFade = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(120)) { EasingFunction = hideEase };
+
+            handleSlideX.Completed += (_, _) =>
+            {
+                if (generation != _edgeAnimationGeneration)
+                {
+                    return;
+                }
+
+                EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+                EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+                EdgeExpandHandle.BeginAnimation(OpacityProperty, null);
+                EdgeHandleSlideTransform.X = 0.0;
+                EdgeHandleSlideTransform.Y = 0.0;
+                EdgeExpandHandle.Opacity = 0.0;
+                EdgeExpandHandle.Visibility = Visibility.Collapsed;
+            };
+
+            EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.XProperty, handleSlideX);
+            EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.YProperty, handleSlideY);
+            EdgeExpandHandle.BeginAnimation(OpacityProperty, handleFade);
+        }
+    }
+
+    private void ClearEdgeAnimations()
+    {
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        CapsuleBorder.BeginAnimation(OpacityProperty, null);
+        EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        EdgeHandleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        EdgeExpandHandle.BeginAnimation(OpacityProperty, null);
+    }
+
+    private void ResetEdgeHandleHoverVisual(bool animate)
+    {
+        _isEdgeHandleHovered = false;
+        EdgeExpandHandle.BorderBrush = _edgeHandleNormalBorderBrush;
+        EdgeHandleChevronPath.Opacity = 0.88;
+
+        if (!animate)
+        {
+            EdgeHandleHoverScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            EdgeHandleHoverScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            EdgeHandleHoverScaleTransform.ScaleX = 1.0;
+            EdgeHandleHoverScaleTransform.ScaleY = 1.0;
+            return;
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        EdgeHandleHoverScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.0, HoverNudgeDuration) { EasingFunction = ease });
+        EdgeHandleHoverScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, HoverNudgeDuration) { EasingFunction = ease });
+    }
+
+    private void EdgeExpandHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs args)
+    {
+        args.Handled = true;
+    }
+
+    private void EdgeExpandHandle_MouseLeftButtonUp(object sender, MouseButtonEventArgs args)
+    {
+        if (_currentSettings.IsClickThroughLocked || args.ChangedButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        _edgeAutoHide.TriggerManualPeek(_monotonicClock.Elapsed);
+        TransitionToEdgeExpanded(animate: true);
+        args.Handled = true;
+    }
+
+    private void EdgeExpandHandle_MouseRightButtonUp(object sender, MouseButtonEventArgs args)
+    {
+        if (_currentSettings.IsClickThroughLocked)
+        {
+            return;
+        }
+
+        OverlayContextMenu.PlacementTarget = EdgeExpandHandle;
+        OverlayContextMenu.IsOpen = true;
+        args.Handled = true;
+    }
+
+    private void EdgeExpandHandle_MouseEnter(object sender, System.Windows.Input.MouseEventArgs args)
+    {
+        if (!_isEdgeCollapsed)
+        {
+            return;
+        }
+
+        _isEdgeHandleHovered = true;
+        EdgeExpandHandle.BorderBrush = _edgeHandleHoverBorderBrush;
+        EdgeHandleChevronPath.Opacity = 1.0;
+
+        var (targetScaleX, targetScaleY) = _collapsedVisualEdge switch
+        {
+            DockedScreenEdge.Right or DockedScreenEdge.Left => (1.16, 1.0),
+            DockedScreenEdge.Top or DockedScreenEdge.Bottom => (1.0, 1.18),
+            _ => (1.0, 1.0)
+        };
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        EdgeHandleHoverScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(targetScaleX, HoverNudgeDuration) { EasingFunction = ease });
+        EdgeHandleHoverScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(targetScaleY, HoverNudgeDuration) { EasingFunction = ease });
+    }
+
+    private void EdgeExpandHandle_MouseLeave(object sender, System.Windows.Input.MouseEventArgs args)
+    {
+        ResetEdgeHandleHoverVisual(animate: true);
     }
 
     private void AssertTopMost()
@@ -1012,9 +1649,9 @@ public partial class OverlayWindow : Window
 
         double offsetLeft = 4.0;
         double offsetTop = 4.0;
-        if (CapsuleBorder.IsLoaded && ActualWidth > 1.0 && ActualHeight > 1.0)
+        if (OverlayClipHost.IsLoaded && ActualWidth > 1.0 && ActualHeight > 1.0)
         {
-            var origin = CapsuleBorder.TranslatePoint(new System.Windows.Point(0, 0), this);
+            var origin = OverlayClipHost.TranslatePoint(new System.Windows.Point(0, 0), this);
             offsetLeft = origin.X;
             offsetTop = origin.Y;
         }
@@ -1068,6 +1705,12 @@ public partial class OverlayWindow : Window
         }
 
         _isDragging = true;
+        _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
+        if (_isEdgeCollapsed)
+        {
+            TransitionToEdgeExpanded(animate: true);
+        }
+
         _dragStartCursorScreenPx = PointToScreen(args.GetPosition(this));
         _dragStartWindowPosition = new WindowPoint(Left, Top);
         _dragPrimaryWorkArea = GetPrimaryWorkArea();
@@ -1139,17 +1782,22 @@ public partial class OverlayWindow : Window
         }
 
         ClampCurrentPosition(persistIfMoved: false);
+        RefreshDockedEdge();
+        _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
+        UpdateEdgeAutoHideState(animate: true);
         PositionCommitted?.Invoke(this, new WindowPoint(Left, Top));
     }
 
     private void OverlayContextMenu_Opened(object sender, RoutedEventArgs args)
     {
         _isContextMenuOpen = true;
+        _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
     }
 
     private void OverlayContextMenu_Closed(object sender, RoutedEventArgs args)
     {
         _isContextMenuOpen = false;
+        _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
     }
 
     private void OpenSettingsMenuItem_Click(object sender, RoutedEventArgs args)
@@ -1187,6 +1835,11 @@ public partial class OverlayWindow : Window
         ToggleClickThroughRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    private void ToggleAutoHideAtEdgeMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        ToggleAutoHideAtEdgeRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     private void ResetPositionMenuItem_Click(object sender, RoutedEventArgs args)
     {
         ResetPositionRequested?.Invoke(this, EventArgs.Empty);
@@ -1211,8 +1864,9 @@ public partial class OverlayWindow : Window
     {
         Dispatcher.BeginInvoke(() =>
         {
-            ClampCurrentPosition(persistIfMoved: true);
+            AnchorDockedEdgeAndClamp(persistIfMoved: true);
             UpdateFullscreenVisibility();
+            UpdateEdgeAutoHideState(animate: false);
         });
     }
 

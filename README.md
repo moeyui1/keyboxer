@@ -33,7 +33,7 @@
 - **Embedded Designer Typography & Bilingual UI** — Ships with embedded `Outfit`, `JetBrains Mono`, and `Chakra Petch` HUD fonts (SIL OFL) and instant live **English / 简体中文** UI switching (`System / 简体中文 / English`).
 - **Ultra-Lean Performance** — Uses WPF software layered rendering (`RenderMode.SoftwareOnly`) to skip 100+ MB GPU driver overhead, adaptive frame pacing (`0%` idle CPU when stickers are off, `20fps` idle / `30fps` active with stickers), and low-memory Workstation GC.
 - **Auto-Check & Verified One-Click Updates** — Quietly checks GitHub Releases in the background (with zero idle socket overhead and API rate-limit fallback), matches your `Standalone` or `Portable` package automatically, verifies `SHA256SUMS.txt` integrity before extraction, and applies updates in place with automatic backup & restart.
-- **Native Windows Desktop UX** — True always-on-top (`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) that never steals focus or clutters `Alt+Tab`, automatic hiding during fullscreen apps (while continuing to record 3h peak APM silently in the background), magnetic screen-edge snapping, multi-monitor clamping, click-through lock, system tray controls, and optional Windows auto-start.
+- **Native Windows Desktop UX** — True always-on-top (`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) that never steals focus or clutters `Alt+Tab`, **smooth edge auto-hide** (when docked to any screen edge with no input, slides smoothly into the edge leaving a sleek clickable expand tab that pops back out on input or click with `0%` collapsed idle CPU), automatic hiding during fullscreen games, magnetic screen-edge snapping, multi-monitor clamping, click-through lock, system tray controls, and optional Windows auto-start.
 
 ---
 
@@ -76,6 +76,7 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 
 ### Basic Controls
 - **Drag freely**: Hold left-click anywhere on the pill to reposition; move near any screen edge for automatic magnetic snapping.
+- **Edge auto-hide**: Dock the overlay to any screen edge (left, right, top, or bottom) — after a short idle pause with no typing, it smoothly slides into the screen edge leaving a compact chevron tab. Click the tab to peek for 5 seconds, or simply start typing to pop it right back out.
 - **Quick menu**: Right-click the overlay or the system tray icon to switch **Sticker** (`Off / Mood Emoji / Dynamic Flame`), toggle **Show APM Number** or **3h Peak Sparkline**, **Lock & Click-Through**, **Reset Position**, **Auto-Start**, or **Check for Updates**.
 - **Unlock click-through**: When click-through lock is enabled, clicks pass directly to windows underneath — uncheck it anytime from the system tray menu.
 

@@ -399,6 +399,12 @@
                               Margin="0,0,0,7"
                               Checked="SnapToEdgesCheckBox_Changed"
                               Unchecked="SnapToEdgesCheckBox_Changed" />
+                    <CheckBox x:Name="AutoHideAtEdgeCheckBox"
+                              Content="贴边无输入时自动缩回边缘（输入或点击图标展开）"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
+                              Checked="AutoHideAtEdgeCheckBox_Changed"
+                              Unchecked="AutoHideAtEdgeCheckBox_Changed" />
                     <CheckBox x:Name="HideInFullscreenCheckBox"
                               Content="全屏游戏/独占全屏时自动隐藏（后台继续统计）"
                               Foreground="#E2E8F0"

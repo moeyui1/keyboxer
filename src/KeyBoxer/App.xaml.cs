@@ -65,6 +65,7 @@ public partial class App : System.Windows.Application
         _overlayWindow.ToggleApmNumberRequested += (_, _) => ToggleApmNumber();
         _overlayWindow.ToggleChartModeRequested += (_, _) => ToggleChartMode();
         _overlayWindow.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
+        _overlayWindow.ToggleAutoHideAtEdgeRequested += (_, _) => ToggleAutoHideAtEdge();
         _overlayWindow.ResetPositionRequested += (_, _) => ResetOverlayPosition();
         _overlayWindow.ToggleAutoStartRequested += (_, _) => SetAutoStartEnabled(!_settings.AutoStartEnabled);
         _overlayWindow.CheckForUpdatesRequested += (_, _) => HandleManualUpdateCheckRequested(fromSettingsWindow: false);
@@ -84,6 +85,7 @@ public partial class App : System.Windows.Application
         _trayManager.ToggleApmNumberRequested += (_, _) => ToggleApmNumber();
         _trayManager.ToggleChartModeRequested += (_, _) => ToggleChartMode();
         _trayManager.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
+        _trayManager.ToggleAutoHideAtEdgeRequested += (_, _) => ToggleAutoHideAtEdge();
         _trayManager.ResetPositionRequested += (_, _) => ResetOverlayPosition();
         _trayManager.ToggleAutoStartRequested += (_, _) => SetAutoStartEnabled(!_settings.AutoStartEnabled);
         _trayManager.CheckForUpdatesRequested += (_, _) => HandleManualUpdateCheckRequested(fromSettingsWindow: false);
@@ -392,6 +394,15 @@ public partial class App : System.Windows.Application
     private void ToggleClickThroughLocked()
     {
         _settings.IsClickThroughLocked = !_settings.IsClickThroughLocked;
+        _overlayWindow?.ApplySettings(_settings);
+        _trayManager?.UpdateState(_settings);
+        _settingsWindow?.SyncExternalSettings(_settings);
+        _settingsStore.Save(_settings);
+    }
+
+    private void ToggleAutoHideAtEdge()
+    {
+        _settings.AutoHideAtScreenEdge = !_settings.AutoHideAtScreenEdge;
         _overlayWindow?.ApplySettings(_settings);
         _trayManager?.UpdateState(_settings);
         _settingsWindow?.SyncExternalSettings(_settings);

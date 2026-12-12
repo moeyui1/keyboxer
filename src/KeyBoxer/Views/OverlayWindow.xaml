@@ -13,7 +13,10 @@
         Focusable="False"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
-    <Grid Margin="4" Background="Transparent">
+    <Grid x:Name="OverlayClipHost"
+          Margin="4"
+          Background="Transparent"
+          ClipToBounds="True">
         <Border x:Name="CapsuleBorder"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
@@ -26,6 +29,9 @@
                 MouseMove="CapsuleBorder_MouseMove"
                 MouseLeftButtonUp="CapsuleBorder_MouseLeftButtonUp"
                 LostMouseCapture="CapsuleBorder_LostMouseCapture">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="CapsuleSlideTransform" X="0" Y="0" />
+            </Border.RenderTransform>
             <Border.ContextMenu>
                 <ContextMenu x:Name="OverlayContextMenu"
                              Opened="OverlayContextMenu_Opened"
@@ -62,6 +68,10 @@
                               Header="锁定并鼠标穿透"
                               IsCheckable="True"
                               Click="ToggleLockMenuItem_Click" />
+                    <MenuItem x:Name="AutoHideAtEdgeMenuItem"
+                              Header="贴边无输入自动隐藏"
+                              IsCheckable="True"
+                              Click="ToggleAutoHideAtEdgeMenuItem_Click" />
                     <MenuItem x:Name="ResetPositionMenuItem"
                               Header="重置窗口位置"
                               Click="ResetPositionMenuItem_Click" />
@@ -182,6 +192,43 @@
                     </StackPanel>
                 </StackPanel>
             </StackPanel>
+        </Border>
+
+        <Border x:Name="EdgeExpandHandle"
+                Width="19"
+                Height="34"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                CornerRadius="8,0,0,8"
+                BorderThickness="1,1,0,1"
+                Cursor="Hand"
+                Opacity="0"
+                Visibility="Collapsed"
+                IsHitTestVisible="False"
+                MouseLeftButtonDown="EdgeExpandHandle_MouseLeftButtonDown"
+                MouseLeftButtonUp="EdgeExpandHandle_MouseLeftButtonUp"
+                MouseRightButtonUp="EdgeExpandHandle_MouseRightButtonUp"
+                MouseEnter="EdgeExpandHandle_MouseEnter"
+                MouseLeave="EdgeExpandHandle_MouseLeave">
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="EdgeHandleHoverScaleTransform" ScaleX="1" ScaleY="1" />
+                    <TranslateTransform x:Name="EdgeHandleSlideTransform" X="0" Y="0" />
+                </TransformGroup>
+            </Border.RenderTransform>
+            <Path x:Name="EdgeHandleChevronPath"
+                  Data="M 5.5,1 L 1,5.5 L 5.5,10"
+                  Width="7"
+                  Height="11"
+                  Stretch="Uniform"
+                  StrokeThickness="1.9"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  StrokeLineJoin="Round"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Opacity="0.9"
+                  IsHitTestVisible="False" />
         </Border>
     </Grid>
 </Window>

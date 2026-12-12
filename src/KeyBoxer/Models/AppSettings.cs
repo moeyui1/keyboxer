@@ -23,6 +23,7 @@ public sealed class AppSettings
     public bool EnableSpeedColoring { get; set; } = true;
     public bool IgnoreRepeatedSameKey { get; set; } = true;
     public bool SnapToScreenEdges { get; set; } = true;
+    public bool AutoHideAtScreenEdge { get; set; } = true;
     public bool HideInFullscreen { get; set; } = true;
     public bool IsClickThroughLocked { get; set; }
     public bool AutoStartEnabled { get; set; }
@@ -58,6 +59,7 @@ public sealed class AppSettings
             EnableSpeedColoring = true,
             IgnoreRepeatedSameKey = true,
             SnapToScreenEdges = true,
+            AutoHideAtScreenEdge = true,
             HideInFullscreen = true,
             IsClickThroughLocked = false,
             AutoStartEnabled = false,
@@ -86,6 +88,7 @@ public sealed class AppSettings
             EnableSpeedColoring = EnableSpeedColoring,
             IgnoreRepeatedSameKey = IgnoreRepeatedSameKey,
             SnapToScreenEdges = SnapToScreenEdges,
+            AutoHideAtScreenEdge = AutoHideAtScreenEdge,
             HideInFullscreen = HideInFullscreen,
             IsClickThroughLocked = IsClickThroughLocked,
             AutoStartEnabled = AutoStartEnabled,
