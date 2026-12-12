@@ -14,10 +14,15 @@ public sealed class EdgeAutoHideController
 {
     public static readonly TimeSpan DefaultIdleCollapseDelay = TimeSpan.FromSeconds(3.5);
     public static readonly TimeSpan DefaultManualPeekDuration = TimeSpan.FromSeconds(5.0);
+    public static readonly TimeSpan DefaultWakeBurstWindow = TimeSpan.FromSeconds(3.0);
+    public const int DefaultAutoExpandKeyThreshold = 6;
     public const double DefaultEdgeDockTolerance = 3.0;
 
     private readonly TimeSpan _idleCollapseDelay;
     private readonly TimeSpan _manualPeekDuration;
+    private readonly TimeSpan _wakeBurstWindow;
+    private readonly int _autoExpandKeyThreshold;
+    private readonly Queue<TimeSpan> _collapsedWakeTimestamps = new();
 
     private DockedScreenEdge _lastDockedEdge = DockedScreenEdge.None;
     private TimeSpan _lastActivityTime;
@@ -26,10 +31,14 @@ public sealed class EdgeAutoHideController
 
     public EdgeAutoHideController(
         TimeSpan? idleCollapseDelay = null,
-        TimeSpan? manualPeekDuration = null)
+        TimeSpan? manualPeekDuration = null,
+        TimeSpan? wakeBurstWindow = null,
+        int autoExpandKeyThreshold = DefaultAutoExpandKeyThreshold)
     {
         _idleCollapseDelay = idleCollapseDelay ?? DefaultIdleCollapseDelay;
         _manualPeekDuration = manualPeekDuration ?? DefaultManualPeekDuration;
+        _wakeBurstWindow = wakeBurstWindow ?? DefaultWakeBurstWindow;
+        _autoExpandKeyThreshold = Math.Max(1, autoExpandKeyThreshold);
     }
 
     public bool IsCollapsed { get; private set; }
@@ -134,16 +143,33 @@ public sealed class EdgeAutoHideController
         return DockedScreenEdge.None;
     }
 
-    public void RecordInput(TimeSpan now)
+    public bool RecordInput(TimeSpan now)
     {
+        if (IsCollapsed)
+        {
+            PruneExpiredWakeTimestamps(now);
+            _collapsedWakeTimestamps.Enqueue(now);
+            if (_collapsedWakeTimestamps.Count < _autoExpandKeyThreshold)
+            {
+                return false;
+            }
+
+            _collapsedWakeTimestamps.Clear();
+            _lastActivityTime = now;
+            _hasActivityTimestamp = true;
+            IsCollapsed = false;
+            ActiveCollapsedEdge = DockedScreenEdge.None;
+            return true;
+        }
+
         _lastActivityTime = now;
         _hasActivityTimestamp = true;
-        IsCollapsed = false;
-        ActiveCollapsedEdge = DockedScreenEdge.None;
+        return false;
     }
 
     public void TriggerManualPeek(TimeSpan now, TimeSpan? customDuration = null)
     {
+        _collapsedWakeTimestamps.Clear();
         var duration = customDuration ?? _manualPeekDuration;
         var peekUntil = now + duration;
         if (peekUntil > _manualPeekUntil)
@@ -210,6 +236,11 @@ public sealed class EdgeAutoHideController
         var idleElapsed = inputs.Now - _lastActivityTime;
         if (idleElapsed >= _idleCollapseDelay)
         {
+            if (!IsCollapsed)
+            {
+                _collapsedWakeTimestamps.Clear();
+            }
+
             IsCollapsed = true;
             ActiveCollapsedEdge = inputs.DockedEdge;
             return true;
@@ -218,5 +249,14 @@ public sealed class EdgeAutoHideController
         IsCollapsed = false;
         ActiveCollapsedEdge = DockedScreenEdge.None;
         return false;
+    }
+
+    private void PruneExpiredWakeTimestamps(TimeSpan now)
+    {
+        var cutoff = now - _wakeBurstWindow;
+        while (_collapsedWakeTimestamps.Count > 0 && _collapsedWakeTimestamps.Peek() < cutoff)
+        {
+            _collapsedWakeTimestamps.Dequeue();
+        }
     }
 }

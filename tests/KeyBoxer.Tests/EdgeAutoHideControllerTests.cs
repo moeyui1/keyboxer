@@ -49,7 +49,9 @@ public sealed class EdgeAutoHideControllerTests
     {
         var controller = new EdgeAutoHideController(
             idleCollapseDelay: TimeSpan.FromSeconds(3.5),
-            manualPeekDuration: TimeSpan.FromSeconds(5.0));
+            manualPeekDuration: TimeSpan.FromSeconds(5.0),
+            wakeBurstWindow: TimeSpan.FromSeconds(3.0),
+            autoExpandKeyThreshold: 6);
 
         Assert.False(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(0))));
         Assert.False(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(3.4))));
@@ -57,10 +59,44 @@ public sealed class EdgeAutoHideControllerTests
         Assert.True(controller.IsCollapsed);
         Assert.Equal(DockedScreenEdge.Right, controller.ActiveCollapsedEdge);
 
-        controller.RecordInput(TimeSpan.FromSeconds(4.0));
+        for (var tap = 0; tap < 5; tap++)
+        {
+            var expanded = controller.RecordInput(TimeSpan.FromSeconds(4.0 + tap * 0.2));
+            Assert.False(expanded);
+            Assert.True(controller.IsCollapsed);
+            Assert.True(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(4.1 + tap * 0.2))));
+        }
+
+        Assert.True(controller.RecordInput(TimeSpan.FromSeconds(5.0)));
         Assert.False(controller.IsCollapsed);
-        Assert.False(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(7.4))));
-        Assert.True(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(7.5))));
+        Assert.False(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(8.4))));
+        Assert.True(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(8.5))));
+    }
+
+    [Fact]
+    public void RecordInput_DoesNotAutoExpandWhenSparseTapsExpireOutsideBurstWindow()
+    {
+        var controller = new EdgeAutoHideController(
+            idleCollapseDelay: TimeSpan.FromSeconds(2.0),
+            wakeBurstWindow: TimeSpan.FromSeconds(3.0),
+            autoExpandKeyThreshold: 6);
+
+        controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(0)));
+        Assert.True(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(2.0))));
+
+        for (var tap = 0; tap < 4; tap++)
+        {
+            Assert.False(controller.RecordInput(TimeSpan.FromSeconds(3.0 + tap * 0.2)));
+        }
+
+        for (var tap = 0; tap < 5; tap++)
+        {
+            Assert.False(controller.RecordInput(TimeSpan.FromSeconds(7.0 + tap * 0.2)));
+            Assert.True(controller.IsCollapsed);
+        }
+
+        Assert.True(controller.RecordInput(TimeSpan.FromSeconds(8.0)));
+        Assert.False(controller.IsCollapsed);
     }
 
     [Fact]

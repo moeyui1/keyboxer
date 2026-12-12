@@ -76,7 +76,7 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 
 ### Basic Controls
 - **Drag freely**: Hold left-click anywhere on the pill to reposition; move near any screen edge for automatic magnetic snapping.
-- **Edge auto-hide**: Dock the overlay to any screen edge (left, right, top, or bottom) — after a short idle pause with no typing, it smoothly slides into the screen edge leaving a compact chevron tab. Click the tab to peek for 5 seconds, or simply start typing to pop it right back out.
+- **Edge auto-hide**: Dock the overlay to any screen edge (left, right, top, or bottom) — after a short idle pause with no typing, it smoothly slides into the screen edge leaving a compact chevron tab. Click the tab to peek for 5 seconds, or start typing (>5 keystrokes within 3s; occasional 1–5 stray taps won't distract you) to pop it right back out.
 - **Quick menu**: Right-click the overlay or the system tray icon to switch **Sticker** (`Off / Mood Emoji / Dynamic Flame`), toggle **Show APM Number** or **3h Peak Sparkline**, **Lock & Click-Through**, **Reset Position**, **Auto-Start**, or **Check for Updates**.
 - **Unlock click-through**: When click-through lock is enabled, clicks pass directly to windows underneath — uncheck it anytime from the system tray menu.
 

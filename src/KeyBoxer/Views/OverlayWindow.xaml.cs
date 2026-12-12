@@ -460,8 +460,16 @@ public partial class OverlayWindow : Window
         if (_repeatFilter.ProcessEvent(keyEvent, now))
         {
             _apmCalculator.RecordKeyPress(now);
-            _edgeAutoHide.RecordInput(now);
+            var expandedByBurst = _edgeAutoHide.RecordInput(now);
             if (_isHiddenForFullscreen)
+            {
+                var displayedApm = _apmCalculator.Update(now);
+                if (_peakHistory.RecordApm(displayedApm, DateTimeOffset.UtcNow))
+                {
+                    _isPeakHistoryDirty = true;
+                }
+            }
+            else if (_isEdgeCollapsed && !expandedByBurst)
             {
                 var displayedApm = _apmCalculator.Update(now);
                 if (_peakHistory.RecordApm(displayedApm, DateTimeOffset.UtcNow))
@@ -471,7 +479,7 @@ public partial class OverlayWindow : Window
             }
             else
             {
-                if (_isEdgeCollapsed)
+                if (expandedByBurst || _isEdgeCollapsed)
                 {
                     TransitionToEdgeExpanded(animate: true);
                 }
