@@ -69,6 +69,9 @@
                               Header="开机自动启动"
                               IsCheckable="True"
                               Click="ToggleAutoStartMenuItem_Click" />
+                    <MenuItem x:Name="CheckUpdatesMenuItem"
+                              Header="检查更新..."
+                              Click="CheckUpdatesMenuItem_Click" />
                     <Separator />
                     <MenuItem x:Name="ExitMenuItem"
                               Header="退出"

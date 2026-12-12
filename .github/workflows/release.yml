@@ -51,6 +51,7 @@ jobs:
             -p:DebugType=none `
             -p:DebugSymbols=false `
             -p:Version=${{ env.RELEASE_VERSION }} `
+            -p:KeyBoxerDistribution=standalone `
             -o publish/standalone
 
       - name: Publish Portable (Framework-Dependent Single-File win-x64)
@@ -63,6 +64,7 @@ jobs:
             -p:DebugType=none `
             -p:DebugSymbols=false `
             -p:Version=${{ env.RELEASE_VERSION }} `
+            -p:KeyBoxerDistribution=portable `
             -o publish/portable
 
       - name: Package archives and checksums

@@ -54,6 +54,9 @@
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="ButtonSurface" Property="Background" Value="#1F2633" />
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.5" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -411,8 +414,43 @@
                     <CheckBox x:Name="AutoStartCheckBox"
                               Content="开机自动启动 KeyBoxer"
                               Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
                               Checked="AutoStartCheckBox_Changed"
                               Unchecked="AutoStartCheckBox_Changed" />
+                    <CheckBox x:Name="AutoCheckUpdatesCheckBox"
+                              Content="自动检查最新版本"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,10"
+                              Checked="AutoCheckUpdatesCheckBox_Changed"
+                              Unchecked="AutoCheckUpdatesCheckBox_Changed" />
+
+                    <Border Background="#151921"
+                            BorderBrush="#2A3140"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10,7">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock x:Name="UpdateStatusText"
+                                       Grid.Column="0"
+                                       Text="当前版本 v1.3.0"
+                                       FontSize="12"
+                                       Foreground="#94A3B8"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,0,10,0" />
+                            <Button x:Name="CheckUpdatesButton"
+                                    Grid.Column="1"
+                                    Content="检查更新"
+                                    Padding="10,4"
+                                    Style="{StaticResource ActionButtonStyle}"
+                                    Click="CheckUpdatesButton_Click" />
+                        </Grid>
+                    </Border>
                 </StackPanel>
             </Border>
 

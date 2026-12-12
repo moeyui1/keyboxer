@@ -58,6 +58,7 @@ public partial class OverlayWindow : Window
     private bool _isContextMenuOpen;
     private bool _isPositionInitialized;
     private bool _isHiddenForFullscreen;
+    private string? _availableUpdateTag;
     private int _topmostTickCounter;
     private System.Windows.Point _dragStartCursorScreenPx;
     private WindowPoint _dragStartWindowPosition;
@@ -103,6 +104,7 @@ public partial class OverlayWindow : Window
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
+    public event EventHandler? CheckForUpdatesRequested;
     public event EventHandler? ExitRequested;
     public event EventHandler<WindowPoint>? PositionCommitted;
 
@@ -271,7 +273,21 @@ public partial class OverlayWindow : Window
         LockMenuItem.Header = strings.MenuLockClickThrough;
         ResetPositionMenuItem.Header = strings.MenuResetPosition;
         AutoStartMenuItem.Header = strings.MenuAutoStart;
+        ApplyUpdateMenuHeader(strings);
         ExitMenuItem.Header = strings.MenuExit;
+    }
+
+    public void SetAvailableUpdate(string? versionTag)
+    {
+        _availableUpdateTag = string.IsNullOrWhiteSpace(versionTag) ? null : versionTag;
+        ApplyUpdateMenuHeader(LocalizationService.GetStrings(_currentSettings.Language));
+    }
+
+    private void ApplyUpdateMenuHeader(LocalizedStrings strings)
+    {
+        CheckUpdatesMenuItem.Header = string.IsNullOrWhiteSpace(_availableUpdateTag)
+            ? strings.MenuCheckForUpdates
+            : string.Format(CultureInfo.CurrentUICulture, strings.MenuUpdateAvailableFormat, _availableUpdateTag);
     }
 
     public void ResetToDefaultPosition()
@@ -1179,6 +1195,11 @@ public partial class OverlayWindow : Window
     private void ToggleAutoStartMenuItem_Click(object sender, RoutedEventArgs args)
     {
         ToggleAutoStartRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void CheckUpdatesMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        CheckForUpdatesRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void ExitMenuItem_Click(object sender, RoutedEventArgs args)

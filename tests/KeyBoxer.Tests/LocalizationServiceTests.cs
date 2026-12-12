@@ -36,6 +36,10 @@ public sealed class LocalizationServiceTests
         Assert.NotEqual(zh.ButtonDone, en.ButtonDone);
         Assert.False(string.IsNullOrWhiteSpace(en.CheckIgnoreRepeatedKey));
         Assert.False(string.IsNullOrWhiteSpace(zh.CheckIgnoreRepeatedKey));
+        Assert.NotEqual(zh.MenuCheckForUpdates, en.MenuCheckForUpdates);
+        Assert.NotEqual(zh.ButtonInstallAndRestart, en.ButtonInstallAndRestart);
+        Assert.Contains("{0}", zh.MenuUpdateAvailableFormat);
+        Assert.Contains("{0}", en.MenuUpdateAvailableFormat);
     }
 
     [Fact]

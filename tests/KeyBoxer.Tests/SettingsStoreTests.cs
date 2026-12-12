@@ -37,6 +37,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.SnapToScreenEdges);
         Assert.True(settings.HideInFullscreen);
         Assert.False(settings.IsClickThroughLocked);
+        Assert.True(settings.AutoCheckUpdates);
+        Assert.Null(settings.SkippedUpdateVersion);
         Assert.Null(settings.WindowLeft);
         Assert.Null(settings.WindowTop);
     }
@@ -66,6 +68,8 @@ public sealed class SettingsStoreTests : IDisposable
             HideInFullscreen = false,
             IsClickThroughLocked = true,
             AutoStartEnabled = true,
+            AutoCheckUpdates = false,
+            SkippedUpdateVersion = " v1.3.1 ",
             WindowLeft = 420.5,
             WindowTop = 36.0
         };
@@ -90,6 +94,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(loaded.HideInFullscreen);
         Assert.True(loaded.IsClickThroughLocked);
         Assert.True(loaded.AutoStartEnabled);
+        Assert.False(loaded.AutoCheckUpdates);
+        Assert.Equal("v1.3.1", loaded.SkippedUpdateVersion);
         Assert.Equal(420.5, loaded.WindowLeft);
         Assert.Equal(36.0, loaded.WindowTop);
 
@@ -166,6 +172,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(loaded.IgnoreRepeatedSameKey);
         Assert.True(loaded.SnapToScreenEdges);
         Assert.True(loaded.HideInFullscreen);
+        Assert.True(loaded.AutoCheckUpdates);
+        Assert.Null(loaded.SkippedUpdateVersion);
     }
 
     [Fact]

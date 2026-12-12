@@ -20,26 +20,33 @@ public partial class SettingsWindow : Window
     private readonly Dictionary<int, System.Windows.Controls.RadioButton> _windowRadios = new();
 
     private AppSettings _workingSettings;
+    private UpdateCheckResult _updateStatus;
     private bool? _lastBuiltIsChinese;
     private bool _isSyncingUi;
 
-    public SettingsWindow(AppSettings currentSettings)
+    public SettingsWindow(AppSettings currentSettings, UpdateCheckResult? initialUpdateResult = null)
     {
         InitializeComponent();
         Icon = TrayIconFactory.CreateWindowIconSource();
 
         _workingSettings = currentSettings.Clone();
         _workingSettings.Normalize();
+        _updateStatus = initialUpdateResult ?? new UpdateCheckResult(
+            UpdateCheckStatus.Idle,
+            AppVersionInfo.GetCurrentVersion(),
+            AppVersionInfo.DetectDistributionChannel());
 
         BuildColorSwatches();
         BuildLanguageRadios();
         RebuildLocalizedControls(_workingSettings);
         SyncControlsFromSettings(_workingSettings);
+        SyncUpdateStatus(_updateStatus);
     }
 
     public event EventHandler<(AppSettings Settings, bool Persist)>? SettingsChanged;
     public event EventHandler<bool>? AutoStartToggled;
     public event EventHandler? ResetPositionRequested;
+    public event EventHandler? CheckForUpdatesRequested;
 
     public void SyncExternalSettings(AppSettings updatedSettings)
     {
@@ -47,6 +54,65 @@ public partial class SettingsWindow : Window
         _workingSettings.Normalize();
         RebuildLocalizedControls(_workingSettings);
         SyncControlsFromSettings(_workingSettings);
+        SyncUpdateStatus(_updateStatus);
+    }
+
+    public void SyncUpdateStatus(UpdateCheckResult result)
+    {
+        _updateStatus = result;
+        var strings = LocalizationService.GetStrings(_workingSettings.Language);
+
+        switch (result.Status)
+        {
+            case UpdateCheckStatus.Checking:
+                UpdateStatusText.Text = strings.UpdateStatusChecking;
+                UpdateStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(148, 163, 184));
+                CheckUpdatesButton.Content = strings.ButtonCheckUpdates;
+                CheckUpdatesButton.Style = (Style)FindResource("ActionButtonStyle");
+                CheckUpdatesButton.IsEnabled = false;
+                break;
+
+            case UpdateCheckStatus.UpdateAvailable when result.LatestRelease is not null:
+                UpdateStatusText.Text = string.Format(
+                    CultureInfo.CurrentUICulture,
+                    strings.UpdateStatusAvailableFormat,
+                    result.LatestRelease.TagName);
+                UpdateStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(94, 234, 212));
+                CheckUpdatesButton.Content = strings.ButtonUpdateNow;
+                CheckUpdatesButton.Style = (Style)FindResource("PrimaryButtonStyle");
+                CheckUpdatesButton.IsEnabled = true;
+                break;
+
+            case UpdateCheckStatus.UpToDate:
+                UpdateStatusText.Text = string.Format(
+                    CultureInfo.CurrentUICulture,
+                    strings.UpdateStatusUpToDateFormat,
+                    result.CurrentVersion.TagString);
+                UpdateStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(148, 163, 184));
+                CheckUpdatesButton.Content = strings.ButtonCheckUpdates;
+                CheckUpdatesButton.Style = (Style)FindResource("ActionButtonStyle");
+                CheckUpdatesButton.IsEnabled = true;
+                break;
+
+            case UpdateCheckStatus.Failed:
+                UpdateStatusText.Text = strings.UpdateStatusFailed;
+                UpdateStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(251, 191, 36));
+                CheckUpdatesButton.Content = strings.ButtonCheckUpdates;
+                CheckUpdatesButton.Style = (Style)FindResource("ActionButtonStyle");
+                CheckUpdatesButton.IsEnabled = true;
+                break;
+
+            default:
+                UpdateStatusText.Text = string.Format(
+                    CultureInfo.CurrentUICulture,
+                    strings.LabelCurrentVersionFormat,
+                    result.CurrentVersion.TagString);
+                UpdateStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(148, 163, 184));
+                CheckUpdatesButton.Content = strings.ButtonCheckUpdates;
+                CheckUpdatesButton.Style = (Style)FindResource("ActionButtonStyle");
+                CheckUpdatesButton.IsEnabled = true;
+                break;
+        }
     }
 
     private void RebuildLocalizedControls(AppSettings settings)
@@ -66,6 +132,7 @@ public partial class SettingsWindow : Window
         BuildFontPresetRadios(strings);
         BuildWindowSecondsRadios(strings);
         UpdateLanguageRadioLabels(strings);
+        SyncUpdateStatus(_updateStatus);
     }
 
     private void ApplyStaticTextLocalization(LocalizedStrings strings)
@@ -94,6 +161,7 @@ public partial class SettingsWindow : Window
         HideInFullscreenCheckBox.Content = strings.CheckHideInFullscreen;
         ClickThroughCheckBox.Content = strings.CheckLockClickThrough;
         AutoStartCheckBox.Content = strings.CheckAutoStart;
+        AutoCheckUpdatesCheckBox.Content = strings.CheckAutoCheckUpdates;
         ResetAppearanceButton.Content = strings.ButtonResetAppearance;
         ResetPositionButton.Content = strings.ButtonResetPosition;
         CloseButton.Content = strings.ButtonDone;
@@ -484,6 +552,7 @@ public partial class SettingsWindow : Window
             HideInFullscreenCheckBox.IsChecked = settings.HideInFullscreen;
             ClickThroughCheckBox.IsChecked = settings.IsClickThroughLocked;
             AutoStartCheckBox.IsChecked = settings.AutoStartEnabled;
+            AutoCheckUpdatesCheckBox.IsChecked = settings.AutoCheckUpdates;
         }
         finally
         {
@@ -801,6 +870,22 @@ public partial class SettingsWindow : Window
 
         var desired = AutoStartCheckBox.IsChecked == true;
         AutoStartToggled?.Invoke(this, desired);
+    }
+
+    private void AutoCheckUpdatesCheckBox_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        _workingSettings.AutoCheckUpdates = AutoCheckUpdatesCheckBox.IsChecked == true;
+        NotifySettingsChanged(persist: true);
+    }
+
+    private void CheckUpdatesButton_Click(object sender, RoutedEventArgs args)
+    {
+        CheckForUpdatesRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void ResetAppearanceButton_Click(object sender, RoutedEventArgs args)

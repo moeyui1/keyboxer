@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 using KeyBoxer.Models;
 
@@ -19,7 +20,11 @@ public sealed class TrayManager : IDisposable
     private readonly ToolStripMenuItem _lockMenuItem;
     private readonly ToolStripMenuItem _resetPositionItem;
     private readonly ToolStripMenuItem _autoStartMenuItem;
+    private readonly ToolStripMenuItem _checkUpdatesItem;
     private readonly ToolStripMenuItem _exitItem;
+    private AppLanguage _currentLanguage = AppLanguage.Auto;
+    private string? _availableUpdateTag;
+    private bool _balloonOpensUpdate;
     private bool _isDisposed;
 
     public TrayManager()
@@ -57,6 +62,9 @@ public sealed class TrayManager : IDisposable
         _autoStartMenuItem = new ToolStripMenuItem();
         _autoStartMenuItem.Click += (_, _) => ToggleAutoStartRequested?.Invoke(this, EventArgs.Empty);
 
+        _checkUpdatesItem = new ToolStripMenuItem();
+        _checkUpdatesItem.Click += (_, _) => CheckForUpdatesRequested?.Invoke(this, EventArgs.Empty);
+
         _exitItem = new ToolStripMenuItem();
         _exitItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
@@ -69,6 +77,7 @@ public sealed class TrayManager : IDisposable
         _contextMenu.Items.Add(_lockMenuItem);
         _contextMenu.Items.Add(_resetPositionItem);
         _contextMenu.Items.Add(_autoStartMenuItem);
+        _contextMenu.Items.Add(_checkUpdatesItem);
         _contextMenu.Items.Add(new ToolStripSeparator());
         _contextMenu.Items.Add(_exitItem);
 
@@ -80,6 +89,13 @@ public sealed class TrayManager : IDisposable
         };
 
         _notifyIcon.DoubleClick += (_, _) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+        _notifyIcon.BalloonTipClicked += (_, _) =>
+        {
+            if (_balloonOpensUpdate)
+            {
+                BalloonUpdateClicked?.Invoke(this, EventArgs.Empty);
+            }
+        };
         ApplyLocalization(LocalizationService.GetStrings(AppLanguage.Auto));
     }
 
@@ -90,6 +106,8 @@ public sealed class TrayManager : IDisposable
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
+    public event EventHandler? CheckForUpdatesRequested;
+    public event EventHandler? BalloonUpdateClicked;
     public event EventHandler? ExitRequested;
 
     public void UpdateState(AppSettings settings)
@@ -99,6 +117,7 @@ public sealed class TrayManager : IDisposable
             return;
         }
 
+        _currentLanguage = settings.Language;
         ApplyLocalization(LocalizationService.GetStrings(settings.Language));
 
         _stickerNoneItem.Checked = settings.StickerMode == OverlayStickerMode.None;
@@ -108,6 +127,31 @@ public sealed class TrayManager : IDisposable
         _chartSparklineItem.Checked = settings.ChartMode == OverlayChartMode.Sparkline3h;
         _lockMenuItem.Checked = settings.IsClickThroughLocked;
         _autoStartMenuItem.Checked = settings.AutoStartEnabled;
+    }
+
+    public void SetAvailableUpdate(string? versionTag)
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _availableUpdateTag = string.IsNullOrWhiteSpace(versionTag) ? null : versionTag;
+        ApplyUpdateMenuLabel(LocalizationService.GetStrings(_currentLanguage));
+    }
+
+    public void ShowBalloonNotification(string title, string body, bool openUpdateOnClick = false, ToolTipIcon icon = ToolTipIcon.Info)
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _balloonOpensUpdate = openUpdateOnClick;
+        _notifyIcon.BalloonTipTitle = title;
+        _notifyIcon.BalloonTipText = body;
+        _notifyIcon.BalloonTipIcon = icon;
+        _notifyIcon.ShowBalloonTip(5000);
     }
 
     private void ApplyLocalization(LocalizedStrings strings)
@@ -123,7 +167,15 @@ public sealed class TrayManager : IDisposable
         _lockMenuItem.Text = strings.MenuLockClickThrough;
         _resetPositionItem.Text = strings.MenuResetPosition;
         _autoStartMenuItem.Text = strings.MenuAutoStart;
+        ApplyUpdateMenuLabel(strings);
         _exitItem.Text = strings.MenuExit;
+    }
+
+    private void ApplyUpdateMenuLabel(LocalizedStrings strings)
+    {
+        _checkUpdatesItem.Text = string.IsNullOrWhiteSpace(_availableUpdateTag)
+            ? strings.MenuCheckForUpdates
+            : string.Format(CultureInfo.CurrentUICulture, strings.MenuUpdateAvailableFormat, _availableUpdateTag);
     }
 
     public void Dispose()

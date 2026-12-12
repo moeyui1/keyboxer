@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
@@ -16,9 +17,11 @@ public partial class App : System.Windows.Application
     private bool _ownsMutex;
     private SettingsStore _settingsStore = null!;
     private AutoStartService _autoStartService = null!;
+    private AppUpdateCoordinator? _updateCoordinator;
     private AppSettings _settings = null!;
     private OverlayWindow? _overlayWindow;
     private SettingsWindow? _settingsWindow;
+    private UpdateWindow? _updateWindow;
     private TrayManager? _trayManager;
     private bool _isShuttingDown;
 
@@ -27,12 +30,17 @@ public partial class App : System.Windows.Application
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         base.OnStartup(args);
 
-        _singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
-        _ownsMutex = createdNew;
-        if (!createdNew)
+        if (UpdateApplier.TryParseApplyArgs(args.Args, out var applyOptions) && applyOptions is not null)
         {
-            _singleInstanceMutex.Dispose();
-            _singleInstanceMutex = null;
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var applied = UpdateApplier.ApplyStagedUpdateAndRelaunch(applyOptions);
+            Shutdown(applied ? 0 : 1);
+            return;
+        }
+
+        var isPostUpdateLaunch = UpdateApplier.TryParsePostUpdateArgs(args.Args, out var postUpdateOptions);
+        if (!AcquireSingleInstanceMutex(waitForPreviousInstance: isPostUpdateLaunch))
+        {
             Shutdown(0);
             return;
         }
@@ -42,6 +50,15 @@ public partial class App : System.Windows.Application
         _settings = _settingsStore.Load();
         _settings.AutoStartEnabled = _autoStartService.IsEnabled();
 
+        _updateCoordinator = new AppUpdateCoordinator
+        {
+            GetSkippedVersionTag = () => _settings.SkippedUpdateVersion
+        };
+        _updateCoordinator.StatusChanged += (_, result) =>
+            Dispatcher.BeginInvoke(() => HandleUpdateStatusChanged(result));
+        _updateCoordinator.AutomaticUpdateDiscovered += (_, result) =>
+            Dispatcher.BeginInvoke(() => HandleAutomaticUpdateDiscovered(result));
+
         _overlayWindow = new OverlayWindow(_settings);
         _overlayWindow.OpenSettingsRequested += (_, _) => OpenSettingsWindow();
         _overlayWindow.SelectStickerModeRequested += (_, mode) => SelectStickerMode(mode);
@@ -50,6 +67,7 @@ public partial class App : System.Windows.Application
         _overlayWindow.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
         _overlayWindow.ResetPositionRequested += (_, _) => ResetOverlayPosition();
         _overlayWindow.ToggleAutoStartRequested += (_, _) => SetAutoStartEnabled(!_settings.AutoStartEnabled);
+        _overlayWindow.CheckForUpdatesRequested += (_, _) => HandleManualUpdateCheckRequested(fromSettingsWindow: false);
         _overlayWindow.ExitRequested += (_, _) => Shutdown();
         _overlayWindow.PositionCommitted += (_, point) => CommitWindowPosition(point);
         _overlayWindow.Closed += (_, _) =>
@@ -68,15 +86,35 @@ public partial class App : System.Windows.Application
         _trayManager.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
         _trayManager.ResetPositionRequested += (_, _) => ResetOverlayPosition();
         _trayManager.ToggleAutoStartRequested += (_, _) => SetAutoStartEnabled(!_settings.AutoStartEnabled);
+        _trayManager.CheckForUpdatesRequested += (_, _) => HandleManualUpdateCheckRequested(fromSettingsWindow: false);
+        _trayManager.BalloonUpdateClicked += (_, _) => OpenUpdateWindowIfAvailable();
         _trayManager.ExitRequested += (_, _) => Shutdown();
         _trayManager.UpdateState(_settings);
 
         _overlayWindow.Show();
+
+        _ = Task.Run(() => UpdateApplier.CleanupAfterUpdateAsync(postUpdateOptions));
+        if (isPostUpdateLaunch)
+        {
+            var strings = LocalizationService.GetStrings(_settings.Language);
+            var versionTag = postUpdateOptions?.UpdatedVersionTag ?? _updateCoordinator.CurrentVersion.TagString;
+            _trayManager.ShowBalloonNotification(
+                strings.TrayUpdateAppliedTitle,
+                string.Format(CultureInfo.CurrentUICulture, strings.TrayUpdateAppliedBodyFormat, versionTag));
+        }
+
+        _updateCoordinator.ConfigureAutoCheck(_settings.AutoCheckUpdates);
     }
 
     protected override void OnExit(ExitEventArgs args)
     {
         _isShuttingDown = true;
+
+        if (_updateWindow is not null)
+        {
+            _updateWindow.Close();
+            _updateWindow = null;
+        }
 
         if (_settingsWindow is not null)
         {
@@ -92,6 +130,9 @@ public partial class App : System.Windows.Application
 
         _trayManager?.Dispose();
         _trayManager = null;
+
+        _updateCoordinator?.Dispose();
+        _updateCoordinator = null;
 
         if (_singleInstanceMutex is not null)
         {
@@ -113,6 +154,29 @@ public partial class App : System.Windows.Application
         base.OnExit(args);
     }
 
+    private bool AcquireSingleInstanceMutex(bool waitForPreviousInstance)
+    {
+        var maxAttempts = waitForPreviousInstance ? 25 : 1;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            var mutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
+            if (createdNew)
+            {
+                _singleInstanceMutex = mutex;
+                _ownsMutex = true;
+                return true;
+            }
+
+            mutex.Dispose();
+            if (attempt < maxAttempts - 1)
+            {
+                Thread.Sleep(150);
+            }
+        }
+
+        return false;
+    }
+
     private void OpenSettingsWindow()
     {
         if (_settingsWindow is not null)
@@ -126,10 +190,11 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _settingsWindow = new SettingsWindow(_settings);
+        _settingsWindow = new SettingsWindow(_settings, _updateCoordinator?.LatestResult);
         _settingsWindow.SettingsChanged += (_, payload) => ApplyAndOptionallyPersistSettings(payload.Settings, payload.Persist);
         _settingsWindow.AutoStartToggled += (_, desiredEnabled) => SetAutoStartEnabled(desiredEnabled);
         _settingsWindow.ResetPositionRequested += (_, _) => ResetOverlayPosition();
+        _settingsWindow.CheckForUpdatesRequested += (_, _) => HandleManualUpdateCheckRequested(fromSettingsWindow: true);
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsStore.Save(_settings);
@@ -159,16 +224,137 @@ public partial class App : System.Windows.Application
         updatedSettings.WindowLeft = _settings.WindowLeft;
         updatedSettings.WindowTop = _settings.WindowTop;
         updatedSettings.AutoStartEnabled = _settings.AutoStartEnabled;
+        updatedSettings.SkippedUpdateVersion = _settings.SkippedUpdateVersion;
         updatedSettings.Normalize();
 
         _settings = updatedSettings;
         _overlayWindow?.ApplySettings(_settings);
         _trayManager?.UpdateState(_settings);
+        _updateCoordinator?.ConfigureAutoCheck(_settings.AutoCheckUpdates);
+        if (_updateWindow is not null && _updateCoordinator is not null)
+        {
+            _updateWindow.RefreshState(_updateCoordinator.LatestResult, _settings.Language);
+        }
 
         if (persist)
         {
             _settingsStore.Save(_settings);
         }
+    }
+
+    private void HandleUpdateStatusChanged(UpdateCheckResult result)
+    {
+        var availableTag = result.IsUpdateAvailable ? result.LatestRelease?.TagName : null;
+        _trayManager?.SetAvailableUpdate(availableTag);
+        _overlayWindow?.SetAvailableUpdate(availableTag);
+        _settingsWindow?.SyncUpdateStatus(result);
+    }
+
+    private void HandleAutomaticUpdateDiscovered(UpdateCheckResult result)
+    {
+        if (_isShuttingDown || !result.IsUpdateAvailable || result.LatestRelease is null)
+        {
+            return;
+        }
+
+        var strings = LocalizationService.GetStrings(_settings.Language);
+        _trayManager?.ShowBalloonNotification(
+            strings.TrayUpdateAvailableTitle,
+            string.Format(
+                CultureInfo.CurrentUICulture,
+                strings.TrayUpdateAvailableBodyFormat,
+                result.LatestRelease.TagName,
+                result.CurrentVersion.TagString),
+            openUpdateOnClick: true);
+    }
+
+    private async void HandleManualUpdateCheckRequested(bool fromSettingsWindow)
+    {
+        if (_updateCoordinator is null)
+        {
+            return;
+        }
+
+        if (_updateCoordinator.LatestResult.IsUpdateAvailable)
+        {
+            OpenUpdateWindow(_updateCoordinator.LatestResult);
+            return;
+        }
+
+        try
+        {
+            var result = await _updateCoordinator.CheckForUpdatesAsync(isManual: true);
+            if (_isShuttingDown)
+            {
+                return;
+            }
+
+            if (result.IsUpdateAvailable)
+            {
+                OpenUpdateWindow(result);
+                return;
+            }
+
+            if (!fromSettingsWindow)
+            {
+                var strings = LocalizationService.GetStrings(_settings.Language);
+                if (result.Status == UpdateCheckStatus.UpToDate)
+                {
+                    _trayManager?.ShowBalloonNotification(
+                        strings.TrayUpToDateTitle,
+                        string.Format(CultureInfo.CurrentUICulture, strings.TrayUpToDateBodyFormat, result.CurrentVersion.TagString));
+                }
+                else if (result.Status == UpdateCheckStatus.Failed)
+                {
+                    _trayManager?.ShowBalloonNotification(
+                        strings.TrayUpdateCheckFailedTitle,
+                        string.IsNullOrWhiteSpace(result.ErrorMessage) ? strings.UpdateStatusFailed : result.ErrorMessage,
+                        icon: System.Windows.Forms.ToolTipIcon.Warning);
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void OpenUpdateWindowIfAvailable()
+    {
+        if (_updateCoordinator?.LatestResult is { IsUpdateAvailable: true } result)
+        {
+            OpenUpdateWindow(result);
+        }
+    }
+
+    private void OpenUpdateWindow(UpdateCheckResult result)
+    {
+        if (_updateCoordinator is null || !result.IsUpdateAvailable)
+        {
+            return;
+        }
+
+        if (_updateWindow is not null)
+        {
+            _updateWindow.RefreshState(result, _settings.Language);
+            if (_updateWindow.WindowState == WindowState.Minimized)
+            {
+                _updateWindow.WindowState = WindowState.Normal;
+            }
+
+            _updateWindow.Activate();
+            return;
+        }
+
+        _updateWindow = new UpdateWindow(_updateCoordinator, result, _settings.Language);
+        _updateWindow.SkipVersionRequested += (_, tag) =>
+        {
+            _settings.SkippedUpdateVersion = tag;
+            _settingsStore.Save(_settings);
+        };
+        _updateWindow.RestartForUpdateRequested += (_, _) => Shutdown(0);
+        _updateWindow.Closed += (_, _) => _updateWindow = null;
+        _updateWindow.Show();
+        _updateWindow.Activate();
     }
 
     private void SelectStickerMode(OverlayStickerMode mode)

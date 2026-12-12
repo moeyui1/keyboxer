@@ -26,6 +26,8 @@ public sealed class AppSettings
     public bool HideInFullscreen { get; set; } = true;
     public bool IsClickThroughLocked { get; set; }
     public bool AutoStartEnabled { get; set; }
+    public bool AutoCheckUpdates { get; set; } = true;
+    public string? SkippedUpdateVersion { get; set; }
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
 
@@ -59,6 +61,8 @@ public sealed class AppSettings
             HideInFullscreen = true,
             IsClickThroughLocked = false,
             AutoStartEnabled = false,
+            AutoCheckUpdates = true,
+            SkippedUpdateVersion = null,
             WindowLeft = null,
             WindowTop = null
         };
@@ -85,6 +89,8 @@ public sealed class AppSettings
             HideInFullscreen = HideInFullscreen,
             IsClickThroughLocked = IsClickThroughLocked,
             AutoStartEnabled = AutoStartEnabled,
+            AutoCheckUpdates = AutoCheckUpdates,
+            SkippedUpdateVersion = SkippedUpdateVersion,
             WindowLeft = WindowLeft,
             WindowTop = WindowTop
         };
@@ -187,6 +193,10 @@ public sealed class AppSettings
             WindowLeft = null;
             WindowTop = null;
         }
+
+        SkippedUpdateVersion = string.IsNullOrWhiteSpace(SkippedUpdateVersion)
+            ? null
+            : SkippedUpdateVersion.Trim();
     }
 
     public static bool TryNormalizeRgbHex(string? rawInput, out string normalizedHex)
