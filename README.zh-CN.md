@@ -41,10 +41,10 @@
 
 ### 一句话让 AI Agent 帮你安装
 
-直接把下面这一句话发给 **Codex**、**Claude Code**、**Cursor**、**Windsurf** 或任意支持终端命令的 AI Agent 即可自动完成下载、校验并启动：
+在 Windows 10/11 上，直接把下面这一句话发给 **Codex**、**Claude Code**、**Cursor**、**Windsurf** 或任意支持终端命令的 AI Agent 即可自动完成下载、校验并启动：
 
 ```text
-帮我安装并启动 https://github.com/moeyui1/keyboxer 的最新正式版（按我的系统匹配发布包并校验 SHA-256）。
+帮我安装并启动 https://github.com/moeyui1/keyboxer 的最新 Windows 正式版（自动选包并校验 SHA-256）。
 ```
 
 <details>
@@ -52,7 +52,7 @@
 
 1. **先检测操作系统与架构**：
    - **Windows（`x64`）**：原生支持，继续执行以下步骤。
-   - **macOS / Linux**：暂未发布对应版本（当前基于 `net9.0-windows` WPF 与 Win32 Raw Input，跨平台支持正在规划中）。请直接告知用户当前平台状态，不要下载 Windows `.exe` 或强行执行 `dotnet build`。
+   - **非 Windows 系统**：KeyBoxer 是原生 Windows 10/11（`net9.0-windows`）程序，请直接告知用户当前仅支持 Windows，不要下载 `.exe` 或执行 `dotnet build`。
 2. **获取最新 Release 标签**：
    - 请求 `https://api.github.com/repos/moeyui1/keyboxer/releases/latest`（若遇 `403`/`429` 限流，则通过 `https://github.com/moeyui1/keyboxer/releases/latest` 的重定向解析 `<tag>`）。
 3. **自动选择最优安装包**：
@@ -73,14 +73,6 @@
 | --- | --- | --- |
 | `KeyBoxer-v*-win-x64-standalone.zip` *（推荐）* | 解压直接运行 `KeyBoxer.exe`，开箱即用 | 无需安装任何运行库 |
 | `KeyBoxer-v*-win-x64-portable.zip` | 体积更小，适合本机已装 .NET 9 桌面运行时的用户 | .NET 9 Desktop Runtime |
-
-### 平台支持状态
-
-| 平台 | 状态 | 说明 |
-| --- | --- | --- |
-| **Windows 10 / 11（`x64`）** | 已支持 | 原生 WPF 悬浮窗 + Win32 Raw Input（`RIDEV_INPUTSINK`）+ 内置 SHA-256 自动更新 |
-| **macOS（`arm64` / `x64`）** | 规划中 | 需拆分跨平台核心层 + macOS `CGEventTap`（需“输入监控”权限）与无焦点浮动 `NSPanel` |
-| **Linux（`x64` / `arm64`）** | 规划中 | X11 可用 `XInput2` + 置顶透明窗；Wayland 需 `evdev`（`input` 用户组）及合成器 layer-shell 支持 |
 
 ### 基本操作
 - **自由拖动与贴边吸附**：左键按住悬浮窗任意位置拖动，靠近屏幕四边时自动磁吸贴边。

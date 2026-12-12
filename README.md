@@ -41,10 +41,10 @@
 
 ### Install in One Sentence with an AI Agent
 
-Paste this single sentence into **Codex**, **Claude Code**, **Cursor**, **Windsurf**, or any terminal-capable AI agent:
+Paste this single sentence into **Codex**, **Claude Code**, **Cursor**, **Windsurf**, or any terminal-capable AI agent on Windows 10/11:
 
 ```text
-Install and launch the latest release of https://github.com/moeyui1/keyboxer for my OS, verifying SHA-256 checksums before running.
+Install and launch the latest Windows release of https://github.com/moeyui1/keyboxer, verifying SHA-256 checksums before running.
 ```
 
 <details>
@@ -52,7 +52,7 @@ Install and launch the latest release of https://github.com/moeyui1/keyboxer for
 
 1. **Detect OS & Architecture**:
    - **Windows (`x64`)**: Supported natively. Continue below.
-   - **macOS / Linux**: Not yet released (KeyBoxer currently targets `net9.0-windows` WPF + Win32 Raw Input; cross-platform macOS & Linux support is planned). Stop and inform the user instead of downloading a Windows `.exe` or running `dotnet build`.
+   - **Non-Windows**: KeyBoxer is a native Windows 10/11 (`net9.0-windows`) app. Stop and inform the user instead of downloading a Windows `.exe` or running `dotnet build`.
 2. **Resolve Latest Release**:
    - Query `https://api.github.com/repos/moeyui1/keyboxer/releases/latest` (if rate-limited with `403`/`429`, resolve the redirect of `https://github.com/moeyui1/keyboxer/releases/latest` to obtain `<tag>`).
 3. **Select the Optimal Package**:
@@ -73,14 +73,6 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 | --- | --- | --- |
 | `KeyBoxer-v*-win-x64-standalone.zip` *(Recommended)* | Extract and run immediately on any Windows 10/11 PC | None (self-contained) |
 | `KeyBoxer-v*-win-x64-portable.zip` | Smallest footprint if .NET 9 Desktop Runtime is already installed | .NET 9 Desktop Runtime |
-
-### Platform Support
-
-| Platform | Status | Notes |
-| --- | --- | --- |
-| **Windows 10 / 11 (`x64`)** | Supported | Native WPF overlay + Win32 Raw Input (`RIDEV_INPUTSINK`) + built-in SHA-256 auto-updater |
-| **macOS (`arm64` / `x64`)** | Planned | Requires shared core extraction + macOS `CGEventTap` (*Input Monitoring* permission) & floating `NSPanel` |
-| **Linux (`x64` / `arm64`)** | Planned | X11 supports `XInput2` + always-on-top overlay; Wayland requires `evdev` (`input` group) & compositor layer-shell support |
 
 ### Basic Controls
 - **Drag freely**: Hold left-click anywhere on the pill to reposition; move near any screen edge for automatic magnetic snapping.
