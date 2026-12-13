@@ -9,7 +9,8 @@
     <AssemblyName>KeyBoxer</AssemblyName>
     <RootNamespace>KeyBoxer</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.4.3</Version>
+    <Version>1.4.4</Version>
+    <ApplicationIcon>Assets\KeyBoxer.ico</ApplicationIcon>
     <KeyBoxerDistribution Condition="'$(KeyBoxerDistribution)' == ''">dev</KeyBoxerDistribution>
     <Product>KeyBoxer</Product>
     <Description>Lightweight native Windows keyboard APM desktop overlay with 3h sparkline and animated mood emojis.</Description>

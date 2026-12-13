@@ -89,6 +89,7 @@ public partial class OverlayWindow : Window
     public OverlayWindow(AppSettings initialSettings, PeakHistoryStore? peakHistoryStore = null)
     {
         InitializeComponent();
+        Icon = TrayIconFactory.CreateWindowIconSource();
 
         _currentSettings = initialSettings.Clone();
         _currentSettings.Normalize();
