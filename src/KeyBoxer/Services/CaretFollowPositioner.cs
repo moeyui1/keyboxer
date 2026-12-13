@@ -22,6 +22,73 @@ public static class CaretFollowPositioner
     public const double SameLineVerticalTolerance = 12.0;
     public const double HorizontalDeadZoneLeftInset = 10.0;
     public const double HorizontalDeadZoneRightInset = 16.0;
+    public const int MsaaStateUnavailable = 0x00000001;
+    public const int MsaaStateFocused = 0x00000004;
+    public const int MsaaStateReadOnly = 0x00000040;
+    public const int MsaaStateInvisible = 0x00008000;
+    public const int MsaaStateOffscreen = 0x00010000;
+    public const int MsaaRoleDocument = 0x0F;
+    public const int MsaaRoleText = 0x2A;
+    public const int MsaaRoleComboBox = 0x2E;
+
+    public static bool IsValidActiveMsaaCaret(
+        int caretState,
+        PixelRect caretBounds,
+        bool hasFocusedLeaf,
+        int leafRole,
+        int leafState,
+        PixelRect leafBounds)
+    {
+        if ((caretState & (MsaaStateInvisible | MsaaStateOffscreen | MsaaStateUnavailable)) != 0)
+        {
+            return false;
+        }
+
+        if (!hasFocusedLeaf)
+        {
+            return false;
+        }
+
+        if ((leafState & MsaaStateFocused) == 0)
+        {
+            return false;
+        }
+
+        if ((leafState & (MsaaStateUnavailable | MsaaStateReadOnly | MsaaStateInvisible | MsaaStateOffscreen)) != 0)
+        {
+            return false;
+        }
+
+        var isEditableRole = leafRole == MsaaRoleText
+            || leafRole == MsaaRoleComboBox
+            || leafRole == MsaaRoleDocument;
+        if (!isEditableRole)
+        {
+            return false;
+        }
+
+        if (!leafBounds.IsEmpty && !IsCaretInsideBounds(caretBounds, leafBounds, tolerancePx: 24))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    public static bool IsCaretInsideBounds(PixelRect caretBounds, PixelRect containerBounds, int tolerancePx = 24)
+    {
+        if (containerBounds.IsEmpty)
+        {
+            return true;
+        }
+
+        var caretCenterX = caretBounds.Left + caretBounds.Width / 2;
+        var caretCenterY = caretBounds.Top + caretBounds.Height / 2;
+        return caretCenterX >= containerBounds.Left - tolerancePx
+            && caretCenterX <= containerBounds.Right + tolerancePx
+            && caretCenterY >= containerBounds.Top - tolerancePx
+            && caretCenterY <= containerBounds.Bottom + tolerancePx;
+    }
 
     public static WindowPoint ComputeTargetCapsulePosition(
         CaretDipRect caret,

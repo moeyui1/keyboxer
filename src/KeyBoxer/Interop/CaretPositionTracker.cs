@@ -286,6 +286,17 @@ internal sealed class CaretPositionTracker : IDisposable
             return false;
         }
 
+        if (guiInfo.FocusWindow != IntPtr.Zero && guiInfo.CaretWindow != guiInfo.FocusWindow)
+        {
+            return false;
+        }
+
+        var isBlinking = (guiInfo.Flags & NativeMethods.GuiCaretBlinking) != 0;
+        if (!isBlinking && NativeMethods.GetCaretBlinkTime() != uint.MaxValue)
+        {
+            return false;
+        }
+
         var raw = guiInfo.CaretRect;
         var width = raw.Right - raw.Left;
         var height = raw.Bottom - raw.Top;
@@ -323,6 +334,8 @@ internal sealed class CaretPositionTracker : IDisposable
             return false;
         }
 
+        int caretState;
+        CaretPixelRect candidateRect;
         try
         {
             if (accessibleObject is not IAccessible accessible)
@@ -330,8 +343,19 @@ internal sealed class CaretPositionTracker : IDisposable
                 return false;
             }
 
+            caretState = ReadAccessibleInt(accessible.get_accState, 0);
+            if ((caretState & (CaretFollowPositioner.MsaaStateInvisible
+                | CaretFollowPositioner.MsaaStateOffscreen
+                | CaretFollowPositioner.MsaaStateUnavailable)) != 0)
+            {
+                return false;
+            }
+
             accessible.accLocation(out var left, out var top, out var width, out var height, 0);
-            return TryBuildValidCaretRect(left, top, width, height, out caretRect);
+            if (!TryBuildValidCaretRect(left, top, width, height, out candidateRect))
+            {
+                return false;
+            }
         }
         catch
         {
@@ -343,6 +367,148 @@ internal sealed class CaretPositionTracker : IDisposable
             {
                 Marshal.ReleaseComObject(accessibleObject);
             }
+        }
+
+        if (TryInspectFocusedMsaaLeaf(windowHandle, out var hasFocusedLeaf, out var leafRole, out var leafState, out var leafBounds))
+        {
+            var caretPixelBounds = new PixelRect(
+                candidateRect.Left,
+                candidateRect.Top,
+                candidateRect.Right,
+                candidateRect.Bottom);
+            if (!CaretFollowPositioner.IsValidActiveMsaaCaret(
+                caretState,
+                caretPixelBounds,
+                hasFocusedLeaf,
+                leafRole,
+                leafState,
+                leafBounds))
+            {
+                return false;
+            }
+        }
+
+        caretRect = candidateRect;
+        return true;
+    }
+
+    private static bool TryInspectFocusedMsaaLeaf(
+        IntPtr windowHandle,
+        out bool hasFocusedLeaf,
+        out int leafRole,
+        out int leafState,
+        out PixelRect leafBounds)
+    {
+        hasFocusedLeaf = false;
+        leafRole = 0;
+        leafState = 0;
+        leafBounds = default;
+
+        var iid = AccessibleInterfaceId;
+        var hr = NativeMethods.AccessibleObjectFromWindow(
+            windowHandle,
+            NativeMethods.ObjIdClient,
+            ref iid,
+            out var clientObject);
+        if (hr != 0 || clientObject is not IAccessible clientAccessible)
+        {
+            if (clientObject is not null && Marshal.IsComObject(clientObject))
+            {
+                Marshal.ReleaseComObject(clientObject);
+            }
+
+            return false;
+        }
+
+        var current = clientAccessible;
+        object childId = 0;
+        try
+        {
+            for (var depth = 0; depth < 14; depth++)
+            {
+                object? nextFocus = null;
+                try
+                {
+                    nextFocus = current.accFocus;
+                }
+                catch
+                {
+                    break;
+                }
+
+                if (nextFocus is IAccessible nextAccessible)
+                {
+                    if (!ReferenceEquals(current, clientAccessible) && Marshal.IsComObject(current))
+                    {
+                        Marshal.ReleaseComObject(current);
+                    }
+
+                    current = nextAccessible;
+                    childId = 0;
+                    hasFocusedLeaf = true;
+                    continue;
+                }
+
+                if (nextFocus is int focusedChildId && focusedChildId != 0)
+                {
+                    childId = focusedChildId;
+                    hasFocusedLeaf = true;
+                }
+                else if (nextFocus is int selfChildId && selfChildId == 0)
+                {
+                    hasFocusedLeaf = true;
+                }
+
+                break;
+            }
+
+            if (hasFocusedLeaf)
+            {
+                leafRole = ReadAccessibleInt(current.get_accRole, childId);
+                leafState = ReadAccessibleInt(current.get_accState, childId);
+                try
+                {
+                    current.accLocation(out var left, out var top, out var width, out var height, childId);
+                    if (width > 0 && height > 0)
+                    {
+                        leafBounds = new PixelRect(left, top, left + width, top + height);
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (!ReferenceEquals(current, clientAccessible) && Marshal.IsComObject(current))
+            {
+                Marshal.ReleaseComObject(current);
+            }
+
+            if (Marshal.IsComObject(clientObject))
+            {
+                Marshal.ReleaseComObject(clientObject);
+            }
+        }
+    }
+
+    private static int ReadAccessibleInt(Func<object, object?> getter, object childId)
+    {
+        try
+        {
+            var value = getter(childId);
+            return value is null ? 0 : Convert.ToInt32(value);
+        }
+        catch
+        {
+            return 0;
         }
     }
 
@@ -357,11 +523,41 @@ internal sealed class CaretPositionTracker : IDisposable
                 return false;
             }
 
+            var currentInfo = focused.Current;
+            if (!currentInfo.HasKeyboardFocus || !currentInfo.IsEnabled || currentInfo.IsOffscreen)
+            {
+                return false;
+            }
+
+            var controlType = currentInfo.ControlType;
+            if (controlType != ControlType.Edit
+                && controlType != ControlType.Document
+                && controlType != ControlType.ComboBox)
+            {
+                return false;
+            }
+
+            if (focused.TryGetCurrentPattern(ValuePattern.Pattern, out var valuePatternObj)
+                && valuePatternObj is ValuePattern valuePattern
+                && valuePattern.Current.IsReadOnly)
+            {
+                return false;
+            }
+
             if (!focused.TryGetCurrentPattern(TextPattern.Pattern, out var patternObj)
                 || patternObj is not TextPattern textPattern)
             {
                 return false;
             }
+
+            var containerRect = currentInfo.BoundingRectangle;
+            var containerBounds = !containerRect.IsEmpty && containerRect.Width > 0 && containerRect.Height > 0
+                ? new PixelRect(
+                    (int)Math.Round(containerRect.Left),
+                    (int)Math.Round(containerRect.Top),
+                    (int)Math.Round(containerRect.Right),
+                    (int)Math.Round(containerRect.Bottom))
+                : default;
 
             var selection = textPattern.GetSelection();
             if (selection is null || selection.Length == 0)
@@ -374,12 +570,25 @@ internal sealed class CaretPositionTracker : IDisposable
             if (rects.Length > 0)
             {
                 var first = rects[0];
-                return TryBuildValidCaretRect(
+                if (!TryBuildValidCaretRect(
                     (int)Math.Round(first.Left),
                     (int)Math.Round(first.Top),
                     (int)Math.Round(first.Width),
                     (int)Math.Round(first.Height),
-                    out caretRect);
+                    out var candidate))
+                {
+                    return false;
+                }
+
+                if (!CaretFollowPositioner.IsCaretInsideBounds(
+                    new PixelRect(candidate.Left, candidate.Top, candidate.Right, candidate.Bottom),
+                    containerBounds))
+                {
+                    return false;
+                }
+
+                caretRect = candidate;
+                return true;
             }
 
             var expanded = range.Clone();
@@ -389,12 +598,25 @@ internal sealed class CaretPositionTracker : IDisposable
                 if (rects.Length > 0)
                 {
                     var last = rects[^1];
-                    return TryBuildValidCaretRect(
+                    if (!TryBuildValidCaretRect(
                         (int)Math.Round(last.Right),
                         (int)Math.Round(last.Top),
                         2,
                         (int)Math.Round(last.Height),
-                        out caretRect);
+                        out var candidate))
+                    {
+                        return false;
+                    }
+
+                    if (!CaretFollowPositioner.IsCaretInsideBounds(
+                        new PixelRect(candidate.Left, candidate.Top, candidate.Right, candidate.Bottom),
+                        containerBounds))
+                    {
+                        return false;
+                    }
+
+                    caretRect = candidate;
+                    return true;
                 }
             }
 

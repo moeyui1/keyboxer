@@ -44,6 +44,8 @@ internal static class NativeMethods
     internal const uint WinEventSkipOwnProcess = 0x0002;
     internal const int ObjIdCaretSigned = -8;
     internal const uint ObjIdCaret = 0xFFFFFFF8;
+    internal const uint ObjIdClient = 0xFFFFFFFC;
+    internal const uint GuiCaretBlinking = 0x00000001;
 
     internal delegate void WinEventDelegate(
         IntPtr hWinEventHook,
@@ -210,6 +212,9 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
+
+    [DllImport("user32.dll")]
+    internal static extern uint GetCaretBlinkTime();
 
     [DllImport("oleacc.dll")]
     internal static extern int AccessibleObjectFromWindow(
