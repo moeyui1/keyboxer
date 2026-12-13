@@ -67,9 +67,9 @@ public static class ThemeCatalog
 
     public static readonly IReadOnlyList<OverlaySizeMetrics> SizePresets =
     [
-        new OverlaySizeMetrics(OverlaySizePreset.Small, "小", 16.0, 8.5, 26.0, 9.0, 3.0, 8.0, 56.0, 66.0, 16.0, 8.5),
-        new OverlaySizeMetrics(OverlaySizePreset.Medium, "中", 22.0, 10.0, 34.0, 12.0, 4.0, 10.0, 74.0, 82.0, 20.0, 9.5),
-        new OverlaySizeMetrics(OverlaySizePreset.Large, "大", 30.0, 12.0, 44.0, 16.0, 6.0, 13.0, 96.0, 98.0, 26.0, 11.0)
+        new OverlaySizeMetrics(OverlaySizePreset.Small, "小", 16.0, 9.0, 19.0, 8.5, 3.0, 8.0, 52.0, 66.0, 16.0, 8.5),
+        new OverlaySizeMetrics(OverlaySizePreset.Medium, "中", 22.0, 10.5, 25.0, 11.5, 4.0, 10.0, 70.0, 82.0, 20.0, 9.5),
+        new OverlaySizeMetrics(OverlaySizePreset.Large, "大", 30.0, 12.5, 33.0, 15.0, 6.0, 13.0, 92.0, 98.0, 26.0, 11.0)
     ];
 
     public static readonly IReadOnlyList<string> QuickColorSwatches =

@@ -7,7 +7,6 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using KeyBoxer.Interop;
@@ -216,11 +215,17 @@ public partial class OverlayWindow : Window
         ApmUnitTextBlock.FontFamily = hudFontFamily;
         PeakLabelTextBlock.FontFamily = hudFontFamily;
         PeakApmTextBlock.FontFamily = hudFontFamily;
+        var usesTextOutline = _currentTheme.TextShadowOpacity > 0.01 && _currentTheme.TextShadowBlurRadius > 0.0;
         ApmUnitTextBlock.Margin = new Thickness(
-            _currentSizeMetrics.Preset == OverlaySizePreset.Small ? 3.0 : 4.0,
+            _currentSizeMetrics.Preset == OverlaySizePreset.Small ? 3.0 : 3.5,
             0.0,
             0.0,
-            _currentSizeMetrics.Preset == OverlaySizePreset.Large ? 3.5 : 2.0);
+            _currentSizeMetrics.Preset switch
+            {
+                OverlaySizePreset.Small => usesTextOutline ? 2.5 : 1.8,
+                OverlaySizePreset.Large => usesTextOutline ? 5.2 : 3.6,
+                _ => usesTextOutline ? 3.8 : 2.6
+            });
         ApmNumberPanel.Visibility = _currentSettings.ShowApmNumber ? Visibility.Visible : Visibility.Collapsed;
         ApmUnitTextBlock.Visibility = _currentSettings.ShowApmUnit ? Visibility.Visible : Visibility.Collapsed;
 
@@ -228,13 +233,16 @@ public partial class OverlayWindow : Window
         var hasChart = _currentSettings.ChartMode != OverlayChartMode.None;
         var hasNumber = _currentSettings.ShowApmNumber;
 
+        var stickerDisplaySize = _currentSettings.StickerMode == OverlayStickerMode.Flame
+            ? Math.Round(_currentSizeMetrics.EmojiFontSize * 1.15)
+            : _currentSizeMetrics.EmojiFontSize;
         StickerImage.Visibility = hasSticker ? Visibility.Visible : Visibility.Collapsed;
-        StickerImage.Width = _currentSizeMetrics.EmojiFontSize;
-        StickerImage.Height = _currentSizeMetrics.EmojiFontSize;
+        StickerImage.Width = stickerDisplaySize;
+        StickerImage.Height = stickerDisplaySize;
         StickerImage.Margin = new Thickness(
             0.0,
             0.0,
-            hasNumber ? (_currentSizeMetrics.Preset == OverlaySizePreset.Small ? 5.5 : 7.0) : 0.0,
+            hasNumber ? (_currentSizeMetrics.Preset == OverlaySizePreset.Small ? 4.5 : (_currentSizeMetrics.Preset == OverlaySizePreset.Large ? 7.5 : 6.0)) : 0.0,
             0.0);
 
         StickerScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
@@ -273,23 +281,41 @@ public partial class OverlayWindow : Window
         SparklineCanvas.Width = _currentSizeMetrics.ChartWidth;
         SparklineCanvas.Height = _currentSizeMetrics.ChartHeight;
 
-        if (_currentTheme.TextShadowOpacity > 0.01 && _currentTheme.TextShadowBlurRadius > 0.0)
+        HudMetricsPanel.Effect = null;
+        if (usesTextOutline)
         {
             var shadowRgb = AppSettings.ParseRgbHexOrFallback(_currentTheme.TextShadowHex, (0, 0, 0));
-            var shadowEffect = new DropShadowEffect
-            {
-                Color = System.Windows.Media.Color.FromRgb(shadowRgb.Red, shadowRgb.Green, shadowRgb.Blue),
-                Opacity = _currentTheme.TextShadowOpacity,
-                BlurRadius = _currentTheme.TextShadowBlurRadius,
-                ShadowDepth = 0.0,
-                RenderingBias = RenderingBias.Quality
-            };
-            shadowEffect.Freeze();
-            HudMetricsPanel.Effect = shadowEffect;
+            var outlineAlpha = (byte)Math.Round(Math.Clamp(_currentTheme.TextShadowOpacity * 0.78, 0.45, 0.78) * 255.0);
+            var outlineBrush = new SolidColorBrush(
+                System.Windows.Media.Color.FromArgb(outlineAlpha, shadowRgb.Red, shadowRgb.Green, shadowRgb.Blue));
+            outlineBrush.Freeze();
+
+            ApmTextBlock.OutlineBrush = outlineBrush;
+            ApmTextBlock.OutlineThickness = Math.Clamp(_currentSizeMetrics.FontSize * 0.105, 1.65, 2.75);
+            ApmUnitTextBlock.OutlineBrush = outlineBrush;
+            ApmUnitTextBlock.OutlineThickness = Math.Clamp(_currentSizeMetrics.UnitFontSize * 0.15, 1.3, 1.85);
+            PeakLabelTextBlock.OutlineBrush = outlineBrush;
+            PeakLabelTextBlock.OutlineThickness = 1.35;
+            PeakApmTextBlock.OutlineBrush = outlineBrush;
+            PeakApmTextBlock.OutlineThickness = 1.35;
+            SparklineOutline.Stroke = outlineBrush;
+            SparklineOutline.Visibility = Visibility.Visible;
+            SparklinePeakDot.Stroke = outlineBrush;
+            SparklinePeakDot.StrokeThickness = 1.0;
         }
         else
         {
-            HudMetricsPanel.Effect = null;
+            ApmTextBlock.OutlineBrush = null;
+            ApmTextBlock.OutlineThickness = 0.0;
+            ApmUnitTextBlock.OutlineBrush = null;
+            ApmUnitTextBlock.OutlineThickness = 0.0;
+            PeakLabelTextBlock.OutlineBrush = null;
+            PeakLabelTextBlock.OutlineThickness = 0.0;
+            PeakApmTextBlock.OutlineBrush = null;
+            PeakApmTextBlock.OutlineThickness = 0.0;
+            SparklineOutline.Visibility = Visibility.Collapsed;
+            SparklinePeakDot.Stroke = null;
+            SparklinePeakDot.StrokeThickness = 0.0;
         }
 
         ApplyContextMenuLocalization(LocalizationService.GetStrings(_currentSettings.Language));
@@ -955,6 +981,7 @@ public partial class OverlayWindow : Window
         fillPoints.Add(new System.Windows.Point(horizontalInset, baselineY));
 
         SparklineLine.Points = linePoints;
+        SparklineOutline.Points = linePoints;
         SparklineFill.Points = fillPoints;
 
         var dotSize = SparklinePeakDot.Width;

@@ -32,9 +32,9 @@ public sealed class ThemeCatalogTests
         Assert.Equal(16.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Small).FontSize, precision: 5);
         Assert.Equal(22.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Medium).FontSize, precision: 5);
         Assert.Equal(30.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Large).FontSize, precision: 5);
-        Assert.Equal(26.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Small).EmojiFontSize, precision: 5);
-        Assert.Equal(34.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Medium).EmojiFontSize, precision: 5);
-        Assert.Equal(44.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Large).EmojiFontSize, precision: 5);
+        Assert.Equal(19.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Small).EmojiFontSize, precision: 5);
+        Assert.Equal(25.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Medium).EmojiFontSize, precision: 5);
+        Assert.Equal(33.0, ThemeCatalog.GetSizeMetrics(OverlaySizePreset.Large).EmojiFontSize, precision: 5);
     }
 
     [Theory]
