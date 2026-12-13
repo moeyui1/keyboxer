@@ -78,8 +78,8 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 
 ### Basic Controls
 - **Drag freely**: Hold left-click anywhere on the pill to reposition; move near any screen edge for automatic magnetic snapping.
-- **Caret-follow + edge-dock flow *(Default)***: KeyBoxer glides smoothly at 60fps VSync (`CompositionTarget.Rendering` + critically-damped spring for local moves, directional portal fade-glide for large cross-screen spans) right above your active typing cursor across apps (switching from Codex to Notepad follows seamlessly, avoiding IME candidate boxes below, with automatic click-through while floating). When no text focus remains or after **5 seconds** without typing, it glides gracefully back to the screen edge and tucks into a compact clickable chevron tab (`0%` idle CPU).
-- **Edge auto-hide & manual peek**: Click the edge chevron tab anytime to expand at the edge for 5 seconds (draggable/right-clickable), or disable **Follow Typing Caret** in Settings / tray menu to stay pinned at your chosen position.
+- **Input Companion Mode *(Default)***: KeyBoxer floats cleanly above your active typing cursor across apps (switching from Codex to Notepad follows seamlessly with 60fps spring glides for nearby moves and silky directional fade-glide for large cross-screen spans, avoiding IME candidate boxes below, with automatic click-through). When no text focus remains or after **5 seconds** without typing, it gently fades out right in place (`0%` idle CPU).
+- **Edge auto-hide mode**: Disable **Input Companion Mode** in Settings or the tray menu to keep KeyBoxer pinned anywhere on screen (or docked to any screen edge, auto-collapsing into a clickable chevron tab after 20 seconds of idle).
 - **Quick menu**: Right-click the overlay or the system tray icon to switch **Sticker** (`Off / Mood Emoji / Dynamic Flame`), toggle **Show APM Number** or **3h Peak Sparkline**, **Lock & Click-Through**, **Reset Position**, **Auto-Start**, or **Check for Updates**.
 - **Unlock click-through**: When click-through lock is enabled, clicks pass directly to windows underneath — uncheck it anytime from the system tray menu.
 

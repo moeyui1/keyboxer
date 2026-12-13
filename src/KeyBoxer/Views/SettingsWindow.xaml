@@ -414,7 +414,7 @@
                               Checked="AutoHideAtEdgeCheckBox_Changed"
                               Unchecked="AutoHideAtEdgeCheckBox_Changed" />
                     <CheckBox x:Name="FollowTypingCaretCheckBox"
-                              Content="跟随打字光标浮动（类输入法体验，打字时浮现）"
+                              Content="输入伴随模式（跟随输入光标，停打 5 秒自动隐藏）"
                               Foreground="#E2E8F0"
                               Margin="0,0,0,7"
                               Checked="FollowTypingCaretCheckBox_Changed"

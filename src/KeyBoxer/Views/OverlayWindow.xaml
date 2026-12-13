@@ -90,7 +90,7 @@
                               IsCheckable="True"
                               Click="ToggleAutoHideAtEdgeMenuItem_Click" />
                     <MenuItem x:Name="FollowTypingCaretMenuItem"
-                              Header="跟随打字光标浮动"
+                              Header="输入伴随模式"
                               IsCheckable="True"
                               Click="ToggleFollowTypingCaretMenuItem_Click" />
                     <MenuItem x:Name="ResetPositionMenuItem"

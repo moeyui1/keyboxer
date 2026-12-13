@@ -32,7 +32,8 @@ public partial class OverlayWindow : Window
     private static readonly TimeSpan HoverNudgeDuration = TimeSpan.FromMilliseconds(120);
     private static readonly TimeSpan CaretFollowIdleReturnDelay = TimeSpan.FromSeconds(5.0);
     private static readonly TimeSpan CaretFocusLostDebounce = TimeSpan.FromMilliseconds(450);
-    private static readonly TimeSpan ReturnHomeQuickCollapseDelay = TimeSpan.FromMilliseconds(550);
+    private static readonly TimeSpan CompanionFadeInDuration = TimeSpan.FromMilliseconds(165);
+    private static readonly TimeSpan CompanionFadeOutDuration = TimeSpan.FromMilliseconds(190);
     private static readonly TimeSpan PortalDepartDuration = TimeSpan.FromMilliseconds(75);
     private static readonly TimeSpan PortalArriveDuration = TimeSpan.FromMilliseconds(155);
     private const int TopmostAssertEveryNTicks = 4;
@@ -77,8 +78,8 @@ public partial class OverlayWindow : Window
     private enum CaretFollowPhase
     {
         AtHome = 0,
-        FollowingCaret = 1,
-        ReturningHome = 2
+        CompanionHidden = 1,
+        CompanionVisible = 2
     }
 
     private bool _isDragging;
@@ -94,7 +95,8 @@ public partial class OverlayWindow : Window
     private WindowPoint? _savedHomeWindowPoint;
     private bool _isSpringSubscribed;
     private TimeSpan _lastSpringRenderTime;
-    private bool _quickCollapseOnHomeArrival;
+    private int _companionFadeGeneration;
+    private bool _isCompanionFading;
     private bool _isPortalTransitionActive;
     private int _portalPhase;
     private TimeSpan _portalPhaseStartTime;
@@ -371,7 +373,7 @@ public partial class OverlayWindow : Window
         if (_isPositionInitialized)
         {
             SyncCaretFollowModeState();
-            if (_caretFollowPhase == CaretFollowPhase.AtHome
+            if (!_currentSettings.FollowTypingCaret
                 && _isEdgeCollapsed
                 && _currentSettings.AutoHideAtScreenEdge
                 && visualAppearanceChanged)
@@ -382,7 +384,7 @@ public partial class OverlayWindow : Window
             UpdateEdgeAutoHideState(animate: true);
             Dispatcher.BeginInvoke(() =>
             {
-                if (_caretFollowPhase == CaretFollowPhase.AtHome || _isSettingsPreviewActive)
+                if (!_currentSettings.FollowTypingCaret || _isSettingsPreviewActive)
                 {
                     AnchorDockedEdgeAndClamp(persistIfMoved: false);
                     UpdateEdgeAutoHideState(animate: true);
@@ -410,20 +412,11 @@ public partial class OverlayWindow : Window
             if (isActive)
             {
                 _caretTracker?.SetTrackingActive(false);
-                if (_caretFollowPhase != CaretFollowPhase.AtHome)
-                {
-                    BeginReturnToHomeFromCaret(animate: true, quickCollapseOnArrival: false);
-                }
-                else if (_isEdgeCollapsed)
-                {
-                    _edgeAutoHide.TriggerManualPeek(_monotonicClock.Elapsed, TimeSpan.FromSeconds(5.0));
-                    TransitionToEdgeExpanded(animate: true);
-                }
+                ShowHomeForPreviewOrClassicMode();
             }
             else
             {
-                _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
-                UpdateEdgeAutoHideState(animate: true);
+                HideCompanionOverlay(animate: true);
             }
         }
     }
@@ -467,17 +460,12 @@ public partial class OverlayWindow : Window
     public void ResetToDefaultPosition()
     {
         StopSpringGlide();
-        _caretFollowPhase = CaretFollowPhase.AtHome;
         _caretLostSince = null;
         _lastCaretCapsulePosition = null;
-        _caretTracker?.SetTrackingActive(false);
-        ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
 
         var visual = MeasureVisualCapsule();
         var primaryWorkArea = GetPrimaryWorkArea();
-        var defaultCapsulePoint = _currentSettings.FollowTypingCaret && _currentSettings.AutoHideAtScreenEdge
-            ? WindowPositionClamper.GetDefaultDockedHomePosition(primaryWorkArea, visual.Width, visual.Height)
-            : WindowPositionClamper.GetDefaultPosition(primaryWorkArea, visual.Width, visual.Height);
+        var defaultCapsulePoint = WindowPositionClamper.GetDefaultPosition(primaryWorkArea, visual.Width, visual.Height);
         var windowPoint = new WindowPoint(
             defaultCapsulePoint.Left - visual.OffsetLeft,
             defaultCapsulePoint.Top - visual.OffsetTop);
@@ -486,9 +474,15 @@ public partial class OverlayWindow : Window
         _savedHomeWindowPoint = windowPoint;
         _springAnimator.SnapTo(windowPoint);
         PositionCommitted?.Invoke(this, windowPoint);
-        RefreshDockedEdge();
-        _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
-        UpdateEdgeAutoHideState(animate: true);
+        if (!_currentSettings.FollowTypingCaret || _isSettingsPreviewActive)
+        {
+            _caretFollowPhase = CaretFollowPhase.AtHome;
+            ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
+            RefreshDockedEdge();
+            _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
+            UpdateEdgeAutoHideState(animate: true);
+        }
+
         UpdateFullscreenVisibility();
     }
 
@@ -574,7 +568,7 @@ public partial class OverlayWindow : Window
         UpdateEdgeAutoHideState(animate: false);
         UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
         _topmostTimer.Start();
-        if (!_isHiddenForFullscreen)
+        if (!_isHiddenForFullscreen && _caretFollowPhase != CaretFollowPhase.CompanionHidden)
         {
             AssertTopMost();
         }
@@ -584,7 +578,7 @@ public partial class OverlayWindow : Window
     {
         if (_isPositionInitialized && !_isDragging)
         {
-            if (_caretFollowPhase != CaretFollowPhase.AtHome)
+            if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive)
             {
                 return;
             }
@@ -617,22 +611,17 @@ public partial class OverlayWindow : Window
             {
                 _lastCaretActivityTime = now;
                 _caretTracker?.RequestProbe();
-                if (_caretFollowPhase == CaretFollowPhase.AtHome && _isEdgeCollapsed && !expandedByBurst)
+                if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
+                {
+                    EnsureActiveRefreshTimerRunning();
+                }
+                else
                 {
                     var displayedApm = _apmCalculator.Update(now);
                     if (_peakHistory.RecordApm(displayedApm, DateTimeOffset.UtcNow))
                     {
                         _isPeakHistoryDirty = true;
                     }
-                }
-                else
-                {
-                    if (_caretFollowPhase == CaretFollowPhase.AtHome && (expandedByBurst || _isEdgeCollapsed))
-                    {
-                        TransitionToEdgeExpanded(animate: true);
-                    }
-
-                    EnsureActiveRefreshTimerRunning();
                 }
             }
             else if (_isEdgeCollapsed && !expandedByBurst)
@@ -713,7 +702,7 @@ public partial class OverlayWindow : Window
             _isPeakHistoryDirty = false;
         }
 
-        if (_caretFollowPhase == CaretFollowPhase.FollowingCaret)
+        if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
         {
             UpdateCaretFollowLifecycle();
         }
@@ -739,6 +728,7 @@ public partial class OverlayWindow : Window
     {
         if (!_isPositionInitialized
             || _isHiddenForFullscreen
+            || _caretFollowPhase == CaretFollowPhase.CompanionHidden
             || (_isEdgeCollapsed && CapsuleBorder.Visibility == Visibility.Hidden))
         {
             if (_refreshTimer.IsEnabled)
@@ -1051,7 +1041,10 @@ public partial class OverlayWindow : Window
         if (!_refreshTimer.IsEnabled)
         {
             var nowUtc = DateTimeOffset.UtcNow;
-            if (!_isHiddenForFullscreen && !_isEdgeCollapsed && _currentSettings.ChartMode != OverlayChartMode.None)
+            if (!_isHiddenForFullscreen
+                && _caretFollowPhase != CaretFollowPhase.CompanionHidden
+                && !_isEdgeCollapsed
+                && _currentSettings.ChartMode != OverlayChartMode.None)
             {
                 var currentBucketUtc = HourlyPeakHistory.TruncateToBucket(nowUtc);
                 if (currentBucketUtc != _lastChartBucketUtc)
@@ -1075,7 +1068,10 @@ public partial class OverlayWindow : Window
         }
 
         _topmostTickCounter = 0;
-        if (_isHiddenForFullscreen || _isDragging || _isContextMenuOpen)
+        if (_isHiddenForFullscreen
+            || _caretFollowPhase == CaretFollowPhase.CompanionHidden
+            || _isDragging
+            || _isContextMenuOpen)
         {
             return;
         }
@@ -1095,7 +1091,7 @@ public partial class OverlayWindow : Window
         if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive && !_isHiddenForFullscreen)
         {
             _lastCaretCapsulePosition = null;
-            if (_caretFollowPhase == CaretFollowPhase.FollowingCaret)
+            if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
             {
                 _caretTracker?.RequestProbe();
             }
@@ -1137,6 +1133,8 @@ public partial class OverlayWindow : Window
         if (shouldHide)
         {
             _isHiddenForFullscreen = true;
+            _companionFadeGeneration++;
+            _isCompanionFading = false;
             StopSpringGlide();
             SyncFrostedGlassBackdrop();
             _caretTracker?.SetTrackingActive(false);
@@ -1170,9 +1168,13 @@ public partial class OverlayWindow : Window
             RenderPeakSparkline(DateTimeOffset.UtcNow);
         }
 
-        Visibility = Visibility.Visible;
-        SyncFrostedGlassBackdrop();
-        AssertTopMost();
+        if (_caretFollowPhase != CaretFollowPhase.CompanionHidden)
+        {
+            Visibility = Visibility.Visible;
+            SyncFrostedGlassBackdrop();
+            AssertTopMost();
+        }
+
         if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive)
         {
             _caretTracker?.RequestSingleProbe();
@@ -1185,7 +1187,7 @@ public partial class OverlayWindow : Window
     private bool ResolveEffectiveClickThrough()
     {
         return _currentSettings.IsClickThroughLocked
-            || (_caretFollowPhase == CaretFollowPhase.FollowingCaret && !_isSettingsPreviewActive);
+            || (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive);
     }
 
     private void SyncCaretFollowModeState()
@@ -1197,14 +1199,26 @@ public partial class OverlayWindow : Window
             if (_caretTracker is null)
             {
                 _savedHomeWindowPoint = new WindowPoint(Left, Top);
-                _caretFollowPhase = CaretFollowPhase.AtHome;
                 _caretLostSince = null;
                 _lastCaretCapsulePosition = null;
+                if (_isEdgeCollapsed)
+                {
+                    TransitionToEdgeExpanded(animate: false);
+                }
+
                 _caretTracker = new CaretPositionTracker(OnCaretMeasuredFromBackground);
 
-                if (!_isSettingsPreviewActive && !_isHiddenForFullscreen)
+                if (_isSettingsPreviewActive)
                 {
-                    _caretTracker.RequestSingleProbe();
+                    ShowHomeForPreviewOrClassicMode();
+                }
+                else
+                {
+                    HideCompanionOverlay(animate: false);
+                    if (!_isHiddenForFullscreen)
+                    {
+                        _caretTracker.RequestSingleProbe();
+                    }
                 }
             }
         }
@@ -1214,16 +1228,45 @@ public partial class OverlayWindow : Window
             _caretTracker = null;
             _caretLostSince = null;
             _lastCaretCapsulePosition = null;
-
-            if (_caretFollowPhase != CaretFollowPhase.AtHome)
-            {
-                BeginReturnToHomeFromCaret(animate: true, quickCollapseOnArrival: false);
-            }
-            else
-            {
-                ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
-            }
+            ShowHomeForPreviewOrClassicMode();
+            RefreshDockedEdge();
+            _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
+            UpdateEdgeAutoHideState(animate: false);
         }
+    }
+
+    private void ShowHomeForPreviewOrClassicMode()
+    {
+        _companionFadeGeneration++;
+        _isCompanionFading = false;
+        StopSpringGlide();
+        _caretFollowPhase = CaretFollowPhase.AtHome;
+
+        var homePoint = GetClampedHomeWindowPoint();
+        Left = homePoint.Left;
+        Top = homePoint.Top;
+        _springAnimator.SnapTo(homePoint);
+
+        ClearEdgeAnimations();
+        EdgeExpandHandle.Visibility = Visibility.Collapsed;
+        EdgeExpandHandle.Opacity = 0.0;
+        _isEdgeCollapsed = false;
+        _collapsedVisualEdge = DockedScreenEdge.None;
+        CapsuleSlideTransform.X = 0.0;
+        CapsuleSlideTransform.Y = 0.0;
+        CapsuleBorder.Opacity = 1.0;
+        CapsuleBorder.Visibility = Visibility.Visible;
+        CapsuleBorder.IsHitTestVisible = true;
+
+        ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
+        if (!_isHiddenForFullscreen)
+        {
+            Visibility = Visibility.Visible;
+            AssertTopMost();
+        }
+
+        SyncFrostedGlassBackdrop();
+        UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
     }
 
     private void OnCaretMeasuredFromBackground(CaretPixelRect? caretPixelRect)
@@ -1247,11 +1290,11 @@ public partial class OverlayWindow : Window
 
         if (caretPixelRect is null)
         {
-            if (_caretFollowPhase == CaretFollowPhase.FollowingCaret)
+            if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
             {
                 _caretLostSince ??= now;
             }
-            else if (_caretFollowPhase == CaretFollowPhase.AtHome)
+            else
             {
                 _caretTracker?.SetTrackingActive(false);
             }
@@ -1283,44 +1326,34 @@ public partial class OverlayWindow : Window
             targetCapsule.Left - visual.OffsetLeft,
             targetCapsule.Top - visual.OffsetTop);
 
-        var launchedFromCollapsedEdge = false;
-        if (_caretFollowPhase != CaretFollowPhase.FollowingCaret)
+        if (_caretFollowPhase != CaretFollowPhase.CompanionVisible)
         {
             if (_caretFollowPhase == CaretFollowPhase.AtHome)
             {
                 _savedHomeWindowPoint = new WindowPoint(Left, Top);
             }
 
-            _caretFollowPhase = CaretFollowPhase.FollowingCaret;
             _lastCaretActivityTime = now;
             _caretTracker?.SetTrackingActive(true);
-            ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
-
-            if (_isEdgeCollapsed)
-            {
-                var previewPlan = WindowSpringAnimator.PlanTransition(new WindowPoint(Left, Top), targetWindow);
-                launchedFromCollapsedEdge = previewPlan.UsePortal;
-                TransitionToEdgeExpanded(animate: !launchedFromCollapsedEdge);
-            }
-
-            EnsureActiveRefreshTimerRunning();
+            RevealCompanionAtPosition(targetWindow, animate: true);
+            return;
         }
 
-        StartSpringGlide(targetWindow, WindowSpringAnimator.CaretGlideSmoothTime, skipPortalDepart: launchedFromCollapsedEdge);
+        StartSpringGlide(targetWindow, WindowSpringAnimator.CaretGlideSmoothTime);
     }
 
     private void UpdateCaretFollowLifecycle()
     {
         if (!_isPositionInitialized
             || _isHiddenForFullscreen
-            || _caretFollowPhase != CaretFollowPhase.FollowingCaret)
+            || _caretFollowPhase != CaretFollowPhase.CompanionVisible)
         {
             return;
         }
 
         if (!_currentSettings.FollowTypingCaret || _isSettingsPreviewActive)
         {
-            BeginReturnToHomeFromCaret(animate: true, quickCollapseOnArrival: false);
+            ShowHomeForPreviewOrClassicMode();
             return;
         }
 
@@ -1331,53 +1364,144 @@ public partial class OverlayWindow : Window
 
         if (lostFocusLongEnough || idleLongEnough)
         {
-            BeginReturnToHomeFromCaret(animate: true, quickCollapseOnArrival: true);
+            HideCompanionOverlay(animate: true);
         }
     }
 
-    private void BeginReturnToHomeFromCaret(bool animate, bool quickCollapseOnArrival)
+    private void RevealCompanionAtPosition(WindowPoint targetWindow, bool animate)
     {
-        _caretLostSince = null;
-        _lastCaretCapsulePosition = null;
-        _caretTracker?.SetTrackingActive(false);
-        _quickCollapseOnHomeArrival = quickCollapseOnArrival;
+        var generation = ++_companionFadeGeneration;
+        StopSpringGlide();
+        _caretFollowPhase = CaretFollowPhase.CompanionVisible;
+        ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
 
-        var homePoint = GetClampedHomeWindowPoint();
+        var elapsed = _monotonicClock.Elapsed;
+        _lastFrameTickTime = elapsed;
+        var displayedApm = _apmCalculator.Update(elapsed);
+        var smoothApm = _apmCalculator.DisplayedApm;
+        _lastDisplayedApm = displayedApm;
+        ApmTextBlock.Text = displayedApm.ToString(CultureInfo.InvariantCulture);
+        ApplyDynamicForeground(displayedApm);
+        UpdateStickerForSettingsOrApm(displayedApm, smoothApm, animateTransition: false);
+        if (_currentSettings.NumberMode is OverlayNumberMode.ProgressBar or OverlayNumberMode.NumberAndBar)
+        {
+            ApmProgressBar.UpdateState(smoothApm, deltaSeconds: 0.0);
+        }
+
+        if (_currentSettings.ChartMode != OverlayChartMode.None)
+        {
+            RenderPeakSparkline(DateTimeOffset.UtcNow);
+        }
+
+        ClearEdgeAnimations();
+        EdgeExpandHandle.Visibility = Visibility.Collapsed;
+        EdgeExpandHandle.Opacity = 0.0;
+        _isEdgeCollapsed = false;
+        _collapsedVisualEdge = DockedScreenEdge.None;
+        CapsuleBorder.Visibility = Visibility.Visible;
+        CapsuleBorder.IsHitTestVisible = true;
+
+        ApplyAtomicWindowPosition(targetWindow, syncLogicalProperties: true);
+        _springAnimator.SnapTo(targetWindow);
+
         if (!animate)
         {
-            StopSpringGlide();
-            Left = homePoint.Left;
-            Top = homePoint.Top;
-            _springAnimator.SnapTo(homePoint);
-            FinishReturnToHome();
+            _isCompanionFading = false;
+            CapsuleSlideTransform.X = 0.0;
+            CapsuleSlideTransform.Y = 0.0;
+            CapsuleBorder.Opacity = 1.0;
+            if (!_isHiddenForFullscreen)
+            {
+                Visibility = Visibility.Visible;
+                AssertTopMost();
+            }
+
+            SyncFrostedGlassBackdrop();
+            EnsureActiveRefreshTimerRunning();
             return;
         }
 
-        _caretFollowPhase = CaretFollowPhase.ReturningHome;
-        StartSpringGlide(homePoint, WindowSpringAnimator.ReturnHomeSmoothTime);
+        _isCompanionFading = true;
+        SyncFrostedGlassBackdrop();
+        CapsuleSlideTransform.X = 0.0;
+        CapsuleSlideTransform.Y = 5.0;
+        CapsuleBorder.Opacity = 0.0;
+        if (!_isHiddenForFullscreen)
+        {
+            Visibility = Visibility.Visible;
+            AssertTopMost();
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fadeIn = new DoubleAnimation(1.0, CompanionFadeInDuration) { EasingFunction = ease };
+        var liftIn = new DoubleAnimation(0.0, CompanionFadeInDuration) { EasingFunction = ease };
+        fadeIn.Completed += (_, _) =>
+        {
+            if (generation != _companionFadeGeneration)
+            {
+                return;
+            }
+
+            _isCompanionFading = false;
+            CapsuleBorder.BeginAnimation(OpacityProperty, null);
+            CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            CapsuleBorder.Opacity = 1.0;
+            CapsuleSlideTransform.Y = 0.0;
+            SyncFrostedGlassBackdrop();
+        };
+
+        CapsuleBorder.BeginAnimation(OpacityProperty, fadeIn);
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, liftIn);
+        EnsureActiveRefreshTimerRunning();
     }
 
-    private void FinishReturnToHome()
+    private void HideCompanionOverlay(bool animate)
     {
-        _caretFollowPhase = CaretFollowPhase.AtHome;
+        var generation = ++_companionFadeGeneration;
+        StopSpringGlide();
+        _caretFollowPhase = CaretFollowPhase.CompanionHidden;
+        _caretLostSince = null;
+        _lastCaretCapsulePosition = null;
+        _caretTracker?.SetTrackingActive(false);
         ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
-        RefreshDockedEdge();
 
-        if (_quickCollapseOnHomeArrival
-            && _currentSettings.AutoHideAtScreenEdge
-            && _currentDockedEdge != DockedScreenEdge.None
-            && !_isSettingsPreviewActive)
+        if (!animate || _isHiddenForFullscreen || Visibility != Visibility.Visible)
         {
-            _edgeAutoHide.RequestQuickCollapse(_monotonicClock.Elapsed, ReturnHomeQuickCollapseDelay);
-        }
-        else
-        {
-            _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
+            _isCompanionFading = false;
+            ClearEdgeAnimations();
+            CapsuleSlideTransform.X = 0.0;
+            CapsuleSlideTransform.Y = 0.0;
+            CapsuleBorder.Opacity = 0.0;
+            SyncFrostedGlassBackdrop();
+            Visibility = Visibility.Hidden;
+            UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
+            return;
         }
 
-        _quickCollapseOnHomeArrival = false;
-        UpdateEdgeAutoHideState(animate: true);
-        UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
+        _isCompanionFading = true;
+        SyncFrostedGlassBackdrop();
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var fadeOut = new DoubleAnimation(0.0, CompanionFadeOutDuration) { EasingFunction = ease };
+        var dropOut = new DoubleAnimation(4.0, CompanionFadeOutDuration) { EasingFunction = ease };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (generation != _companionFadeGeneration)
+            {
+                return;
+            }
+
+            _isCompanionFading = false;
+            CapsuleBorder.BeginAnimation(OpacityProperty, null);
+            CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            CapsuleBorder.Opacity = 0.0;
+            CapsuleSlideTransform.Y = 0.0;
+            Visibility = Visibility.Hidden;
+            UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
+        };
+
+        CapsuleBorder.BeginAnimation(OpacityProperty, fadeOut);
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, dropOut);
     }
 
     private WindowPoint GetClampedHomeWindowPoint()
@@ -1431,11 +1555,6 @@ public partial class OverlayWindow : Window
         if (!_springAnimator.IsRunning)
         {
             ApplyAtomicWindowPosition(targetWindowPoint, syncLogicalProperties: true);
-            if (_caretFollowPhase == CaretFollowPhase.ReturningHome)
-            {
-                FinishReturnToHome();
-            }
-
             return;
         }
 
@@ -1543,11 +1662,6 @@ public partial class OverlayWindow : Window
                 CompositionTarget.Rendering -= OnSpringCompositionRendering;
                 _isSpringSubscribed = false;
             }
-
-            if (_caretFollowPhase == CaretFollowPhase.ReturningHome)
-            {
-                FinishReturnToHome();
-            }
         }
     }
 
@@ -1597,10 +1711,6 @@ public partial class OverlayWindow : Window
             }
 
             SyncFrostedGlassBackdrop();
-            if (_caretFollowPhase == CaretFollowPhase.ReturningHome)
-            {
-                FinishReturnToHome();
-            }
         }
     }
 
@@ -1803,7 +1913,7 @@ public partial class OverlayWindow : Window
 
         var effectiveAnimate = animate && !_isHiddenForFullscreen;
         var shouldCollapse = _edgeAutoHide.Evaluate(new EdgeAutoHideInputs(
-            IsFeatureEnabled: _currentSettings.AutoHideAtScreenEdge && _caretFollowPhase == CaretFollowPhase.AtHome && !_isSettingsPreviewActive,
+            IsFeatureEnabled: _currentSettings.AutoHideAtScreenEdge && !_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive,
             DockedEdge: _currentDockedEdge,
             IsDragging: _isDragging,
             IsContextMenuOpen: _isContextMenuOpen,
@@ -2525,6 +2635,8 @@ public partial class OverlayWindow : Window
             && _currentSettings.BackgroundOpacity > 0.02
             && !_isEdgeCollapsed
             && !_isPortalTransitionActive
+            && !_isCompanionFading
+            && _caretFollowPhase != CaretFollowPhase.CompanionHidden
             && !_isHiddenForFullscreen;
     }
 
