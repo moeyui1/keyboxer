@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
@@ -17,16 +18,20 @@ internal sealed class CaretPositionTracker : IDisposable
 {
     private static readonly uint CurrentProcessId = unchecked((uint)Environment.ProcessId);
     private static readonly TimeSpan MinimumProbeInterval = TimeSpan.FromMilliseconds(90);
+    private static readonly TimeSpan MinimumUiaProbeInterval = TimeSpan.FromMilliseconds(320);
     private static readonly Guid AccessibleInterfaceId = typeof(IAccessible).GUID;
 
     private readonly Action<CaretPixelRect?> _onCaretMeasured;
     private readonly AutoResetEvent _wakeSignal = new(false);
+    private readonly StringBuilder _classNameBuffer = new(64);
     private readonly Thread _workerThread;
     private readonly NativeMethods.WinEventDelegate _caretLocationCallback;
 
     private IntPtr _caretEventHook;
     private volatile bool _isDisposed;
+    private volatile bool _isTrackingActive;
     private long _lastProbeTickMs;
+    private long _lastUiaProbeTickMs;
 
     public CaretPositionTracker(Action<CaretPixelRect?> onCaretMeasured)
     {
@@ -51,6 +56,11 @@ internal sealed class CaretPositionTracker : IDisposable
         _workerThread.Start();
     }
 
+    public void SetTrackingActive(bool active)
+    {
+        _isTrackingActive = active;
+    }
+
     public void RequestProbe()
     {
         if (_isDisposed)
@@ -58,6 +68,7 @@ internal sealed class CaretPositionTracker : IDisposable
             return;
         }
 
+        _isTrackingActive = true;
         try
         {
             _wakeSignal.Set();
@@ -77,6 +88,7 @@ internal sealed class CaretPositionTracker : IDisposable
         uint dwmsEventTime)
     {
         if (_isDisposed
+            || !_isTrackingActive
             || eventType != NativeMethods.EventObjectLocationChange
             || idObject != NativeMethods.ObjIdCaretSigned)
         {
@@ -129,10 +141,15 @@ internal sealed class CaretPositionTracker : IDisposable
         }
     }
 
-    private static CaretPixelRect? ProbeForegroundCaret()
+    private CaretPixelRect? ProbeForegroundCaret()
     {
         try
         {
+            if (!_isTrackingActive)
+            {
+                return null;
+            }
+
             var foregroundHandle = NativeMethods.GetForegroundWindow();
             if (foregroundHandle == IntPtr.Zero)
             {
@@ -170,7 +187,7 @@ internal sealed class CaretPositionTracker : IDisposable
                 return msaaCaret;
             }
 
-            if (TryReadUiAutomationCaret(out var uiaCaret))
+            if (!ShouldSkipUiAutomationFallback(foregroundHandle) && TryReadUiAutomationCaretThrottled(out var uiaCaret))
             {
                 return uiaCaret;
             }
@@ -181,6 +198,34 @@ internal sealed class CaretPositionTracker : IDisposable
         {
             return null;
         }
+    }
+
+    private bool ShouldSkipUiAutomationFallback(IntPtr foregroundHandle)
+    {
+        _classNameBuffer.Clear();
+        var length = NativeMethods.GetClassName(foregroundHandle, _classNameBuffer, _classNameBuffer.Capacity);
+        if (length <= 0)
+        {
+            return false;
+        }
+
+        var className = _classNameBuffer.ToString(0, length);
+        return string.Equals(className, "Chrome_WidgetWin_1", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(className, "Chrome_WidgetWin_0", StringComparison.OrdinalIgnoreCase)
+            || FullscreenAppDetector.IsIgnoredShellClass(className);
+    }
+
+    private bool TryReadUiAutomationCaretThrottled(out CaretPixelRect caretRect)
+    {
+        caretRect = default;
+        var nowMs = Environment.TickCount64;
+        if (nowMs - _lastUiaProbeTickMs < (long)MinimumUiaProbeInterval.TotalMilliseconds)
+        {
+            return false;
+        }
+
+        _lastUiaProbeTickMs = nowMs;
+        return TryReadUiAutomationCaret(out caretRect);
     }
 
     private static bool TryReadWin32Caret(NativeMethods.GuiThreadInfo guiInfo, out CaretPixelRect caretRect)

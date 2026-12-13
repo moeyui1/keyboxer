@@ -353,6 +353,7 @@ public partial class OverlayWindow : Window
             if (isActive)
             {
                 _awaitingInitialCaretForReveal = false;
+                _caretTracker?.SetTrackingActive(false);
                 RestoreHomePositionIfSaved(clearSaved: false);
                 RevealCaretFollowOverlay(animate: false);
             }
@@ -1069,6 +1070,7 @@ public partial class OverlayWindow : Window
         {
             _isHiddenForFullscreen = true;
             _caretFadeGeneration++;
+            _caretTracker?.SetTrackingActive(false);
             if (_refreshTimer.IsEnabled)
             {
                 _refreshTimer.Stop();
@@ -1387,6 +1389,7 @@ public partial class OverlayWindow : Window
         _awaitingInitialCaretForReveal = false;
         _caretTargetWindowPoint = null;
         _lastCaretCapsulePosition = null;
+        _caretTracker?.SetTrackingActive(false);
 
         if (!animate || _isHiddenForFullscreen || Visibility != Visibility.Visible)
         {
