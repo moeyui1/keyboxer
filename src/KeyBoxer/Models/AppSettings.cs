@@ -24,6 +24,7 @@ public sealed class AppSettings
     public bool IgnoreRepeatedSameKey { get; set; } = true;
     public bool SnapToScreenEdges { get; set; } = true;
     public bool AutoHideAtScreenEdge { get; set; } = true;
+    public bool FollowTypingCaret { get; set; }
     public bool HideInFullscreen { get; set; } = true;
     public bool IsClickThroughLocked { get; set; }
     public bool AutoStartEnabled { get; set; }
@@ -60,6 +61,7 @@ public sealed class AppSettings
             IgnoreRepeatedSameKey = true,
             SnapToScreenEdges = true,
             AutoHideAtScreenEdge = true,
+            FollowTypingCaret = false,
             HideInFullscreen = true,
             IsClickThroughLocked = false,
             AutoStartEnabled = false,
@@ -89,6 +91,7 @@ public sealed class AppSettings
             IgnoreRepeatedSameKey = IgnoreRepeatedSameKey,
             SnapToScreenEdges = SnapToScreenEdges,
             AutoHideAtScreenEdge = AutoHideAtScreenEdge,
+            FollowTypingCaret = FollowTypingCaret,
             HideInFullscreen = HideInFullscreen,
             IsClickThroughLocked = IsClickThroughLocked,
             AutoStartEnabled = AutoStartEnabled,

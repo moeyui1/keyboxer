@@ -37,8 +37,11 @@ internal static class NativeMethods
     internal const int DwmwaCloaked = 14;
 
     internal const uint EventSystemForeground = 0x0003;
+    internal const uint EventObjectLocationChange = 0x800B;
     internal const uint WinEventOutOfContext = 0x0000;
     internal const uint WinEventSkipOwnProcess = 0x0002;
+    internal const int ObjIdCaretSigned = -8;
+    internal const uint ObjIdCaret = 0xFFFFFFF8;
 
     internal delegate void WinEventDelegate(
         IntPtr hWinEventHook,
@@ -113,6 +116,20 @@ internal static class NativeMethods
         public uint Flags;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct GuiThreadInfo
+    {
+        public int Size;
+        public uint Flags;
+        public IntPtr ActiveWindow;
+        public IntPtr FocusWindow;
+        public IntPtr CaptureWindow;
+        public IntPtr MenuOwnerWindow;
+        public IntPtr MoveSizeWindow;
+        public IntPtr CaretWindow;
+        public NativeRect CaretRect;
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool RegisterRawInputDevices(
@@ -183,6 +200,21 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetClientRect(IntPtr windowHandle, out NativeRect rect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ClientToScreen(IntPtr windowHandle, ref NativePoint point);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
+
+    [DllImport("oleacc.dll")]
+    internal static extern int AccessibleObjectFromWindow(
+        IntPtr windowHandle,
+        uint objectId,
+        ref Guid riid,
+        [MarshalAs(UnmanagedType.IUnknown)] out object? accessibleObject);
 
     [DllImport("user32.dll")]
     internal static extern uint GetWindowThreadProcessId(IntPtr windowHandle, out uint processId);

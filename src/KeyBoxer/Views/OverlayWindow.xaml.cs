@@ -31,6 +31,11 @@ public partial class OverlayWindow : Window
     private static readonly TimeSpan ExpandFadeDuration = TimeSpan.FromMilliseconds(190);
     private static readonly TimeSpan HandleHideDuration = TimeSpan.FromMilliseconds(140);
     private static readonly TimeSpan HoverNudgeDuration = TimeSpan.FromMilliseconds(120);
+    private static readonly TimeSpan CaretFollowIdleHideDelay = TimeSpan.FromSeconds(4.0);
+    private static readonly TimeSpan CaretRevealFallbackDelay = TimeSpan.FromMilliseconds(220);
+    private static readonly TimeSpan CaretFadeInDuration = TimeSpan.FromMilliseconds(180);
+    private static readonly TimeSpan CaretFadeOutDuration = TimeSpan.FromMilliseconds(220);
+    private const double CaretGlideTauSeconds = 0.085;
     private const int TopmostAssertEveryNTicks = 4;
 
     private static readonly Geometry ChevronLeftGeometry = CreateFrozenGeometry("M 5.5,1 L 1,5.5 L 5.5,10");
@@ -49,6 +54,7 @@ public partial class OverlayWindow : Window
 
     private RawKeyboardListener? _keyboardListener;
     private ForegroundWindowMonitor? _foregroundMonitor;
+    private CaretPositionTracker? _caretTracker;
     private HwndSource? _hwndSource;
     private IntPtr _windowHandle;
     private AppSettings _currentSettings;
@@ -72,6 +78,15 @@ public partial class OverlayWindow : Window
     private bool _isContextMenuOpen;
     private bool _isPositionInitialized;
     private bool _isHiddenForFullscreen;
+    private bool _isSettingsPreviewActive;
+    private bool _isCaretFollowHidden;
+    private bool _awaitingInitialCaretForReveal;
+    private TimeSpan _lastCaretTypingTime = TimeSpan.MinValue;
+    private TimeSpan _caretRevealFallbackDeadline = TimeSpan.MinValue;
+    private WindowPoint? _caretTargetWindowPoint;
+    private WindowPoint? _lastCaretCapsulePosition;
+    private WindowPoint? _savedHomeWindowPoint;
+    private int _caretFadeGeneration;
     private DockedScreenEdge _currentDockedEdge = DockedScreenEdge.None;
     private DockedScreenEdge _collapsedVisualEdge = DockedScreenEdge.None;
     private bool _isEdgeCollapsed;
@@ -125,6 +140,7 @@ public partial class OverlayWindow : Window
     public event EventHandler? ToggleChartModeRequested;
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ToggleAutoHideAtEdgeRequested;
+    public event EventHandler? ToggleFollowTypingCaretRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
     public event EventHandler? CheckForUpdatesRequested;
@@ -280,6 +296,7 @@ public partial class OverlayWindow : Window
         ChartSparklineMenuItem.IsChecked = hasChart;
         LockMenuItem.IsChecked = _currentSettings.IsClickThroughLocked;
         AutoHideAtEdgeMenuItem.IsChecked = _currentSettings.AutoHideAtScreenEdge;
+        FollowTypingCaretMenuItem.IsChecked = _currentSettings.FollowTypingCaret;
         AutoStartMenuItem.IsChecked = _currentSettings.AutoStartEnabled;
 
         _lastAppliedForegroundHex = string.Empty;
@@ -290,13 +307,17 @@ public partial class OverlayWindow : Window
         UpdateStickerForSettingsOrApm(displayedApm, _apmCalculator.DisplayedApm, animateTransition: false);
         RenderPeakSparkline(DateTimeOffset.UtcNow);
 
-        ApplyWindowClickThroughStyle(_currentSettings.IsClickThroughLocked);
+        ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
         UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
         UpdateFullscreenVisibility();
 
         if (_isPositionInitialized)
         {
-            if (_isEdgeCollapsed && _currentSettings.AutoHideAtScreenEdge && visualAppearanceChanged)
+            SyncCaretFollowModeState();
+            if (!_currentSettings.FollowTypingCaret
+                && _isEdgeCollapsed
+                && _currentSettings.AutoHideAtScreenEdge
+                && visualAppearanceChanged)
             {
                 _edgeAutoHide.TriggerManualPeek(_monotonicClock.Elapsed, TimeSpan.FromSeconds(4.0));
             }
@@ -304,9 +325,41 @@ public partial class OverlayWindow : Window
             UpdateEdgeAutoHideState(animate: true);
             Dispatcher.BeginInvoke(() =>
             {
-                AnchorDockedEdgeAndClamp(persistIfMoved: false);
-                UpdateEdgeAutoHideState(animate: true);
+                if (!_currentSettings.FollowTypingCaret || _isSettingsPreviewActive)
+                {
+                    AnchorDockedEdgeAndClamp(persistIfMoved: false);
+                    UpdateEdgeAutoHideState(animate: true);
+                }
             }, DispatcherPriority.Loaded);
+        }
+    }
+
+    public void SetSettingsPreviewActive(bool isActive)
+    {
+        if (_isSettingsPreviewActive == isActive)
+        {
+            return;
+        }
+
+        _isSettingsPreviewActive = isActive;
+        if (!_isPositionInitialized)
+        {
+            return;
+        }
+
+        ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
+        if (_currentSettings.FollowTypingCaret)
+        {
+            if (isActive)
+            {
+                _awaitingInitialCaretForReveal = false;
+                RestoreHomePositionIfSaved(clearSaved: false);
+                RevealCaretFollowOverlay(animate: false);
+            }
+            else
+            {
+                UpdateCaretFollowVisibility(animate: true);
+            }
         }
     }
 
@@ -321,6 +374,7 @@ public partial class OverlayWindow : Window
         ChartSparklineMenuItem.Header = strings.MenuChartSparkline;
         LockMenuItem.Header = strings.MenuLockClickThrough;
         AutoHideAtEdgeMenuItem.Header = strings.MenuAutoHideAtEdge;
+        FollowTypingCaretMenuItem.Header = strings.MenuFollowTypingCaret;
         ResetPositionMenuItem.Header = strings.MenuResetPosition;
         AutoStartMenuItem.Header = strings.MenuAutoStart;
         ApplyUpdateMenuHeader(strings);
@@ -354,6 +408,7 @@ public partial class OverlayWindow : Window
             defaultCapsulePoint.Top - visual.OffsetTop);
         Left = windowPoint.Left;
         Top = windowPoint.Top;
+        _savedHomeWindowPoint = windowPoint;
         PositionCommitted?.Invoke(this, windowPoint);
         RefreshDockedEdge();
         _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
@@ -403,6 +458,8 @@ public partial class OverlayWindow : Window
         _keyboardListener = null;
         _foregroundMonitor?.Dispose();
         _foregroundMonitor = null;
+        _caretTracker?.Dispose();
+        _caretTracker = null;
 
         if (_isPeakHistoryDirty)
         {
@@ -429,14 +486,16 @@ public partial class OverlayWindow : Window
     private void OverlayWindow_Loaded(object sender, RoutedEventArgs args)
     {
         ApplyInitialPosition();
+        _savedHomeWindowPoint = new WindowPoint(Left, Top);
         _isPositionInitialized = true;
         RefreshDockedEdge();
         _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
         UpdateFullscreenVisibility();
+        SyncCaretFollowModeState();
         UpdateEdgeAutoHideState(animate: false);
         UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
         _topmostTimer.Start();
-        if (!_isHiddenForFullscreen)
+        if (!_isHiddenForFullscreen && !_isCaretFollowHidden)
         {
             AssertTopMost();
         }
@@ -446,6 +505,12 @@ public partial class OverlayWindow : Window
     {
         if (_isPositionInitialized && !_isDragging)
         {
+            if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive)
+            {
+                ClampCurrentPosition(persistIfMoved: false);
+                return;
+            }
+
             AnchorDockedEdgeAndClamp(persistIfMoved: false);
             if (_isEdgeCollapsed && _collapsedVisualEdge != DockedScreenEdge.None)
             {
@@ -468,6 +533,31 @@ public partial class OverlayWindow : Window
                 if (_peakHistory.RecordApm(displayedApm, DateTimeOffset.UtcNow))
                 {
                     _isPeakHistoryDirty = true;
+                }
+            }
+            else if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive)
+            {
+                _lastCaretTypingTime = now;
+                _caretTracker?.RequestProbe();
+                if (_isCaretFollowHidden)
+                {
+                    if (_caretTargetWindowPoint.HasValue)
+                    {
+                        Left = _caretTargetWindowPoint.Value.Left;
+                        Top = _caretTargetWindowPoint.Value.Top;
+                        _awaitingInitialCaretForReveal = false;
+                        RevealCaretFollowOverlay(animate: true);
+                    }
+                    else if (!_awaitingInitialCaretForReveal)
+                    {
+                        _awaitingInitialCaretForReveal = true;
+                        _caretRevealFallbackDeadline = now + CaretRevealFallbackDelay;
+                        EnsureActiveRefreshTimerRunning();
+                    }
+                }
+                else
+                {
+                    EnsureActiveRefreshTimerRunning();
                 }
             }
             else if (_isEdgeCollapsed && !expandedByBurst)
@@ -543,6 +633,22 @@ public partial class OverlayWindow : Window
             _isPeakHistoryDirty = false;
         }
 
+        if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive && !_isHiddenForFullscreen)
+        {
+            if (_isCaretFollowHidden
+                && _awaitingInitialCaretForReveal
+                && elapsed >= _caretRevealFallbackDeadline)
+            {
+                _awaitingInitialCaretForReveal = false;
+                RestoreHomePositionIfSaved(clearSaved: false);
+                RevealCaretFollowOverlay(animate: true);
+            }
+            else if (!_isCaretFollowHidden && _caretTargetWindowPoint.HasValue)
+            {
+                GlideTowardCaretTarget(_caretTargetWindowPoint.Value, deltaSeconds);
+            }
+        }
+
         UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
     }
 
@@ -564,6 +670,7 @@ public partial class OverlayWindow : Window
     {
         if (!_isPositionInitialized
             || _isHiddenForFullscreen
+            || (_isCaretFollowHidden && !_awaitingInitialCaretForReveal)
             || (_isEdgeCollapsed && CapsuleBorder.Visibility == Visibility.Hidden))
         {
             if (_refreshTimer.IsEnabled)
@@ -869,12 +976,13 @@ public partial class OverlayWindow : Window
     private void TopmostTimer_Tick(object? sender, EventArgs args)
     {
         UpdateFullscreenVisibility();
+        UpdateCaretFollowVisibility(animate: true);
         UpdateEdgeAutoHideState(animate: true);
 
         if (!_refreshTimer.IsEnabled)
         {
             var nowUtc = DateTimeOffset.UtcNow;
-            if (!_isHiddenForFullscreen && !_isEdgeCollapsed && _currentSettings.ChartMode != OverlayChartMode.None)
+            if (!_isHiddenForFullscreen && !_isCaretFollowHidden && !_isEdgeCollapsed && _currentSettings.ChartMode != OverlayChartMode.None)
             {
                 var currentBucketUtc = HourlyPeakHistory.TruncateToBucket(nowUtc);
                 if (currentBucketUtc != _lastChartBucketUtc)
@@ -898,7 +1006,7 @@ public partial class OverlayWindow : Window
         }
 
         _topmostTickCounter = 0;
-        if (_isHiddenForFullscreen || _isDragging || _isContextMenuOpen)
+        if (_isHiddenForFullscreen || _isCaretFollowHidden || _isDragging || _isContextMenuOpen)
         {
             return;
         }
@@ -911,6 +1019,19 @@ public partial class OverlayWindow : Window
         if (!_isPositionInitialized)
         {
             return;
+        }
+
+        if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive)
+        {
+            _lastCaretCapsulePosition = null;
+            if (_isCaretFollowHidden)
+            {
+                _caretTargetWindowPoint = null;
+            }
+            else
+            {
+                _caretTracker?.RequestProbe();
+            }
         }
 
         UpdateFullscreenVisibility();
@@ -947,6 +1068,7 @@ public partial class OverlayWindow : Window
         if (shouldHide)
         {
             _isHiddenForFullscreen = true;
+            _caretFadeGeneration++;
             if (_refreshTimer.IsEnabled)
             {
                 _refreshTimer.Stop();
@@ -977,10 +1099,320 @@ public partial class OverlayWindow : Window
             RenderPeakSparkline(DateTimeOffset.UtcNow);
         }
 
-        Visibility = Visibility.Visible;
-        AssertTopMost();
+        if (!_isCaretFollowHidden)
+        {
+            Visibility = Visibility.Visible;
+            AssertTopMost();
+        }
+
         UpdateEdgeAutoHideState(animate: false);
         UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
+    }
+
+    private bool ResolveEffectiveClickThrough()
+    {
+        return _currentSettings.IsClickThroughLocked
+            || (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive);
+    }
+
+    private void SyncCaretFollowModeState()
+    {
+        ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
+
+        if (_currentSettings.FollowTypingCaret)
+        {
+            if (_caretTracker is null)
+            {
+                _savedHomeWindowPoint = new WindowPoint(Left, Top);
+                if (_isEdgeCollapsed)
+                {
+                    TransitionToEdgeExpanded(animate: false);
+                }
+
+                _caretTargetWindowPoint = null;
+                _lastCaretCapsulePosition = null;
+                _awaitingInitialCaretForReveal = false;
+                _caretTracker = new CaretPositionTracker(OnCaretMeasuredFromBackground);
+
+                if (_isSettingsPreviewActive)
+                {
+                    RevealCaretFollowOverlay(animate: false);
+                }
+                else
+                {
+                    HideCaretFollowOverlay(animate: false);
+                }
+            }
+        }
+        else if (_caretTracker is not null || _isCaretFollowHidden)
+        {
+            _caretTracker?.Dispose();
+            _caretTracker = null;
+            _caretTargetWindowPoint = null;
+            _lastCaretCapsulePosition = null;
+            _awaitingInitialCaretForReveal = false;
+            _caretFadeGeneration++;
+
+            if (_isCaretFollowHidden)
+            {
+                _isCaretFollowHidden = false;
+                ClearEdgeAnimations();
+                CapsuleSlideTransform.X = 0.0;
+                CapsuleSlideTransform.Y = 0.0;
+                CapsuleBorder.Opacity = 1.0;
+                CapsuleBorder.Visibility = Visibility.Visible;
+                CapsuleBorder.IsHitTestVisible = true;
+                if (!_isHiddenForFullscreen)
+                {
+                    Visibility = Visibility.Visible;
+                    AssertTopMost();
+                }
+            }
+
+            RestoreHomePositionIfSaved(clearSaved: true);
+            RefreshDockedEdge();
+            _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
+            UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
+        }
+    }
+
+    private void RestoreHomePositionIfSaved(bool clearSaved)
+    {
+        if (!_savedHomeWindowPoint.HasValue)
+        {
+            return;
+        }
+
+        Left = _savedHomeWindowPoint.Value.Left;
+        Top = _savedHomeWindowPoint.Value.Top;
+        if (clearSaved)
+        {
+            _savedHomeWindowPoint = null;
+        }
+
+        ClampCurrentPosition(persistIfMoved: false);
+    }
+
+    private void OnCaretMeasuredFromBackground(CaretPixelRect? caretPixelRect)
+    {
+        Dispatcher.BeginInvoke(() => OnCaretMeasuredOnUiThread(caretPixelRect), DispatcherPriority.Render);
+    }
+
+    private void OnCaretMeasuredOnUiThread(CaretPixelRect? caretPixelRect)
+    {
+        if (!_isPositionInitialized
+            || !_currentSettings.FollowTypingCaret
+            || _isSettingsPreviewActive
+            || _isHiddenForFullscreen)
+        {
+            return;
+        }
+
+        if (caretPixelRect is null)
+        {
+            if (_isCaretFollowHidden
+                && _awaitingInitialCaretForReveal
+                && _monotonicClock.Elapsed >= _caretRevealFallbackDeadline)
+            {
+                _awaitingInitialCaretForReveal = false;
+                RestoreHomePositionIfSaved(clearSaved: false);
+                RevealCaretFollowOverlay(animate: true);
+            }
+
+            return;
+        }
+
+        var caretDip = ConvertPixelRectToDip(caretPixelRect.Value);
+        if (!caretDip.IsValid)
+        {
+            return;
+        }
+
+        var visual = MeasureVisualCapsule();
+        var primaryWorkArea = GetPrimaryWorkArea();
+        var allWorkAreas = GetAllScreenWorkAreas(primaryWorkArea);
+        var targetCapsule = CaretFollowPositioner.ComputeTargetCapsulePosition(
+            caretDip,
+            visual.Width,
+            visual.Height,
+            allWorkAreas,
+            primaryWorkArea,
+            _lastCaretCapsulePosition);
+
+        _lastCaretCapsulePosition = targetCapsule;
+        var targetWindow = new WindowPoint(
+            targetCapsule.Left - visual.OffsetLeft,
+            targetCapsule.Top - visual.OffsetTop);
+        _caretTargetWindowPoint = targetWindow;
+
+        if (_isCaretFollowHidden && _awaitingInitialCaretForReveal)
+        {
+            _awaitingInitialCaretForReveal = false;
+            Left = targetWindow.Left;
+            Top = targetWindow.Top;
+            RevealCaretFollowOverlay(animate: true);
+        }
+    }
+
+    private CaretDipRect ConvertPixelRectToDip(CaretPixelRect pixelRect)
+    {
+        var source = PresentationSource.FromVisual(this);
+        if (source?.CompositionTarget is not null)
+        {
+            var transform = source.CompositionTarget.TransformFromDevice;
+            var topLeft = transform.Transform(new System.Windows.Point(pixelRect.Left, pixelRect.Top));
+            var bottomRight = transform.Transform(new System.Windows.Point(pixelRect.Right, pixelRect.Bottom));
+            return new CaretDipRect(
+                topLeft.X,
+                topLeft.Y,
+                Math.Max(0.0, bottomRight.X - topLeft.X),
+                Math.Max(0.0, bottomRight.Y - topLeft.Y));
+        }
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var scaleX = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
+        var scaleY = dpi.DpiScaleY > 0.0 ? dpi.DpiScaleY : 1.0;
+        return new CaretDipRect(
+            pixelRect.Left / scaleX,
+            pixelRect.Top / scaleY,
+            pixelRect.Width / scaleX,
+            pixelRect.Height / scaleY);
+    }
+
+    private void GlideTowardCaretTarget(WindowPoint target, double deltaSeconds)
+    {
+        var deltaX = target.Left - Left;
+        var deltaY = target.Top - Top;
+        if (Math.Abs(deltaX) <= 0.5 && Math.Abs(deltaY) <= 0.5)
+        {
+            Left = target.Left;
+            Top = target.Top;
+            return;
+        }
+
+        var alpha = 1.0 - Math.Exp(-Math.Clamp(deltaSeconds, 0.008, 0.15) / CaretGlideTauSeconds);
+        Left += deltaX * alpha;
+        Top += deltaY * alpha;
+    }
+
+    private void UpdateCaretFollowVisibility(bool animate)
+    {
+        if (!_isPositionInitialized
+            || !_currentSettings.FollowTypingCaret
+            || _isSettingsPreviewActive
+            || _isHiddenForFullscreen)
+        {
+            return;
+        }
+
+        var now = _monotonicClock.Elapsed;
+        var isIdle = _lastCaretTypingTime == TimeSpan.MinValue
+            || (now - _lastCaretTypingTime) >= CaretFollowIdleHideDelay;
+
+        if (isIdle && !_isCaretFollowHidden)
+        {
+            HideCaretFollowOverlay(animate);
+        }
+    }
+
+    private void RevealCaretFollowOverlay(bool animate)
+    {
+        var generation = ++_caretFadeGeneration;
+        _isCaretFollowHidden = false;
+        _awaitingInitialCaretForReveal = false;
+
+        var elapsed = _monotonicClock.Elapsed;
+        _lastFrameTickTime = elapsed;
+        var displayedApm = _apmCalculator.Update(elapsed);
+        var smoothApm = _apmCalculator.DisplayedApm;
+        _lastDisplayedApm = displayedApm;
+        ApmTextBlock.Text = displayedApm.ToString(CultureInfo.InvariantCulture);
+        ApplyDynamicForeground(displayedApm);
+        UpdateStickerForSettingsOrApm(displayedApm, smoothApm, animateTransition: false);
+        if (_currentSettings.ChartMode != OverlayChartMode.None)
+        {
+            RenderPeakSparkline(DateTimeOffset.UtcNow);
+        }
+
+        ClearEdgeAnimations();
+        EdgeExpandHandle.Visibility = Visibility.Collapsed;
+        EdgeExpandHandle.Opacity = 0.0;
+        CapsuleBorder.Visibility = Visibility.Visible;
+        CapsuleBorder.IsHitTestVisible = true;
+
+        if (!_isHiddenForFullscreen)
+        {
+            Visibility = Visibility.Visible;
+            AssertTopMost();
+        }
+
+        if (!animate)
+        {
+            CapsuleSlideTransform.X = 0.0;
+            CapsuleSlideTransform.Y = 0.0;
+            CapsuleBorder.Opacity = 1.0;
+            UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
+            return;
+        }
+
+        CapsuleSlideTransform.X = 0.0;
+        CapsuleSlideTransform.Y = 5.0;
+        CapsuleBorder.Opacity = 0.0;
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fadeIn = new DoubleAnimation(1.0, CaretFadeInDuration) { EasingFunction = ease };
+        var liftIn = new DoubleAnimation(0.0, CaretFadeInDuration) { EasingFunction = ease };
+        fadeIn.Completed += (_, _) =>
+        {
+            if (generation != _caretFadeGeneration)
+            {
+                return;
+            }
+
+            CapsuleBorder.BeginAnimation(OpacityProperty, null);
+            CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            CapsuleBorder.Opacity = 1.0;
+            CapsuleSlideTransform.Y = 0.0;
+        };
+
+        CapsuleBorder.BeginAnimation(OpacityProperty, fadeIn);
+        CapsuleSlideTransform.BeginAnimation(TranslateTransform.YProperty, liftIn);
+        EnsureActiveRefreshTimerRunning();
+    }
+
+    private void HideCaretFollowOverlay(bool animate)
+    {
+        var generation = ++_caretFadeGeneration;
+        _isCaretFollowHidden = true;
+        _awaitingInitialCaretForReveal = false;
+        _caretTargetWindowPoint = null;
+        _lastCaretCapsulePosition = null;
+
+        if (!animate || _isHiddenForFullscreen || Visibility != Visibility.Visible)
+        {
+            ClearEdgeAnimations();
+            CapsuleBorder.Opacity = 0.0;
+            Visibility = Visibility.Hidden;
+            UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
+            return;
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var fadeOut = new DoubleAnimation(0.0, CaretFadeOutDuration) { EasingFunction = ease };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (generation != _caretFadeGeneration)
+            {
+                return;
+            }
+
+            CapsuleBorder.BeginAnimation(OpacityProperty, null);
+            CapsuleBorder.Opacity = 0.0;
+            Visibility = Visibility.Hidden;
+            UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
+        };
+
+        CapsuleBorder.BeginAnimation(OpacityProperty, fadeOut);
     }
 
     public void PreviewEdgeCollapsedState(DockedScreenEdge edge)
@@ -1129,7 +1561,7 @@ public partial class OverlayWindow : Window
 
         var effectiveAnimate = animate && !_isHiddenForFullscreen;
         var shouldCollapse = _edgeAutoHide.Evaluate(new EdgeAutoHideInputs(
-            IsFeatureEnabled: _currentSettings.AutoHideAtScreenEdge,
+            IsFeatureEnabled: _currentSettings.AutoHideAtScreenEdge && !_currentSettings.FollowTypingCaret,
             DockedEdge: _currentDockedEdge,
             IsDragging: _isDragging,
             IsContextMenuOpen: _isContextMenuOpen,
@@ -1795,6 +2227,7 @@ public partial class OverlayWindow : Window
         RefreshDockedEdge();
         _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
         UpdateEdgeAutoHideState(animate: true);
+        _savedHomeWindowPoint = new WindowPoint(Left, Top);
         PositionCommitted?.Invoke(this, new WindowPoint(Left, Top));
     }
 
@@ -1848,6 +2281,11 @@ public partial class OverlayWindow : Window
     private void ToggleAutoHideAtEdgeMenuItem_Click(object sender, RoutedEventArgs args)
     {
         ToggleAutoHideAtEdgeRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ToggleFollowTypingCaretMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        ToggleFollowTypingCaretRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void ResetPositionMenuItem_Click(object sender, RoutedEventArgs args)

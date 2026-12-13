@@ -72,6 +72,10 @@
                               Header="贴边无输入自动隐藏"
                               IsCheckable="True"
                               Click="ToggleAutoHideAtEdgeMenuItem_Click" />
+                    <MenuItem x:Name="FollowTypingCaretMenuItem"
+                              Header="跟随打字光标浮动"
+                              IsCheckable="True"
+                              Click="ToggleFollowTypingCaretMenuItem_Click" />
                     <MenuItem x:Name="ResetPositionMenuItem"
                               Header="重置窗口位置"
                               Click="ResetPositionMenuItem_Click" />

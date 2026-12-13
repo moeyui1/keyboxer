@@ -159,6 +159,7 @@ public partial class SettingsWindow : Window
         LanguageLabelText.Text = strings.LabelLanguage;
         SnapToEdgesCheckBox.Content = strings.CheckSnapToEdges;
         AutoHideAtEdgeCheckBox.Content = strings.CheckAutoHideAtEdge;
+        FollowTypingCaretCheckBox.Content = strings.CheckFollowTypingCaret;
         HideInFullscreenCheckBox.Content = strings.CheckHideInFullscreen;
         ClickThroughCheckBox.Content = strings.CheckLockClickThrough;
         AutoStartCheckBox.Content = strings.CheckAutoStart;
@@ -551,6 +552,7 @@ public partial class SettingsWindow : Window
             IgnoreRepeatedSameKeyCheckBox.IsChecked = settings.IgnoreRepeatedSameKey;
             SnapToEdgesCheckBox.IsChecked = settings.SnapToScreenEdges;
             AutoHideAtEdgeCheckBox.IsChecked = settings.AutoHideAtScreenEdge;
+            FollowTypingCaretCheckBox.IsChecked = settings.FollowTypingCaret;
             HideInFullscreenCheckBox.IsChecked = settings.HideInFullscreen;
             ClickThroughCheckBox.IsChecked = settings.IsClickThroughLocked;
             AutoStartCheckBox.IsChecked = settings.AutoStartEnabled;
@@ -849,6 +851,17 @@ public partial class SettingsWindow : Window
         }
 
         _workingSettings.AutoHideAtScreenEdge = AutoHideAtEdgeCheckBox.IsChecked == true;
+        NotifySettingsChanged(persist: true);
+    }
+
+    private void FollowTypingCaretCheckBox_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        _workingSettings.FollowTypingCaret = FollowTypingCaretCheckBox.IsChecked == true;
         NotifySettingsChanged(persist: true);
     }
 

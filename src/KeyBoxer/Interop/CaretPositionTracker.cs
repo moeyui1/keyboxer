@@ -1,0 +1,366 @@
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Automation;
+using System.Windows.Automation.Text;
+using Accessibility;
+using KeyBoxer.Services;
+
+namespace KeyBoxer.Interop;
+
+public readonly record struct CaretPixelRect(int Left, int Top, int Width, int Height)
+{
+    public int Right => Left + Width;
+    public int Bottom => Top + Height;
+}
+
+internal sealed class CaretPositionTracker : IDisposable
+{
+    private static readonly uint CurrentProcessId = unchecked((uint)Environment.ProcessId);
+    private static readonly TimeSpan MinimumProbeInterval = TimeSpan.FromMilliseconds(90);
+    private static readonly Guid AccessibleInterfaceId = typeof(IAccessible).GUID;
+
+    private readonly Action<CaretPixelRect?> _onCaretMeasured;
+    private readonly AutoResetEvent _wakeSignal = new(false);
+    private readonly Thread _workerThread;
+    private readonly NativeMethods.WinEventDelegate _caretLocationCallback;
+
+    private IntPtr _caretEventHook;
+    private volatile bool _isDisposed;
+    private long _lastProbeTickMs;
+
+    public CaretPositionTracker(Action<CaretPixelRect?> onCaretMeasured)
+    {
+        _onCaretMeasured = onCaretMeasured;
+        _caretLocationCallback = HandleCaretWinEvent;
+
+        _caretEventHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EventObjectLocationChange,
+            NativeMethods.EventObjectLocationChange,
+            IntPtr.Zero,
+            _caretLocationCallback,
+            0,
+            0,
+            NativeMethods.WinEventOutOfContext | NativeMethods.WinEventSkipOwnProcess);
+
+        _workerThread = new Thread(WorkerLoop)
+        {
+            IsBackground = true,
+            Name = "KeyBoxer.CaretTracker"
+        };
+        _workerThread.SetApartmentState(ApartmentState.STA);
+        _workerThread.Start();
+    }
+
+    public void RequestProbe()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _wakeSignal.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private void HandleCaretWinEvent(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime)
+    {
+        if (_isDisposed
+            || eventType != NativeMethods.EventObjectLocationChange
+            || idObject != NativeMethods.ObjIdCaretSigned)
+        {
+            return;
+        }
+
+        RequestProbe();
+    }
+
+    private void WorkerLoop()
+    {
+        while (!_isDisposed)
+        {
+            try
+            {
+                _wakeSignal.WaitOne();
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+
+            if (_isDisposed)
+            {
+                break;
+            }
+
+            var nowMs = Environment.TickCount64;
+            var elapsedMs = nowMs - _lastProbeTickMs;
+            if (elapsedMs < (long)MinimumProbeInterval.TotalMilliseconds)
+            {
+                var waitMs = (int)((long)MinimumProbeInterval.TotalMilliseconds - elapsedMs);
+                if (waitMs > 0)
+                {
+                    Thread.Sleep(waitMs);
+                }
+            }
+
+            if (_isDisposed)
+            {
+                break;
+            }
+
+            _lastProbeTickMs = Environment.TickCount64;
+            var caretRect = ProbeForegroundCaret();
+            if (!_isDisposed)
+            {
+                _onCaretMeasured(caretRect);
+            }
+        }
+    }
+
+    private static CaretPixelRect? ProbeForegroundCaret()
+    {
+        try
+        {
+            var foregroundHandle = NativeMethods.GetForegroundWindow();
+            if (foregroundHandle == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            var threadId = NativeMethods.GetWindowThreadProcessId(foregroundHandle, out var processId);
+            if (processId == CurrentProcessId || threadId == 0)
+            {
+                return null;
+            }
+
+            var guiInfo = new NativeMethods.GuiThreadInfo
+            {
+                Size = Marshal.SizeOf<NativeMethods.GuiThreadInfo>()
+            };
+            var hasGuiInfo = NativeMethods.GetGUIThreadInfo(threadId, ref guiInfo);
+
+            if (hasGuiInfo && TryReadWin32Caret(guiInfo, out var win32Caret))
+            {
+                return win32Caret;
+            }
+
+            var focusHandle = hasGuiInfo && guiInfo.FocusWindow != IntPtr.Zero
+                ? guiInfo.FocusWindow
+                : foregroundHandle;
+
+            if (TryReadMsaaCaret(focusHandle, out var msaaCaret))
+            {
+                return msaaCaret;
+            }
+
+            if (focusHandle != foregroundHandle && TryReadMsaaCaret(foregroundHandle, out msaaCaret))
+            {
+                return msaaCaret;
+            }
+
+            if (TryReadUiAutomationCaret(out var uiaCaret))
+            {
+                return uiaCaret;
+            }
+
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool TryReadWin32Caret(NativeMethods.GuiThreadInfo guiInfo, out CaretPixelRect caretRect)
+    {
+        caretRect = default;
+        if (guiInfo.CaretWindow == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var raw = guiInfo.CaretRect;
+        var width = raw.Right - raw.Left;
+        var height = raw.Bottom - raw.Top;
+        if (height <= 0 && width <= 0)
+        {
+            return false;
+        }
+
+        var topLeft = new NativeMethods.NativePoint { X = raw.Left, Y = raw.Top };
+        if (!NativeMethods.ClientToScreen(guiInfo.CaretWindow, ref topLeft))
+        {
+            return false;
+        }
+
+        return TryBuildValidCaretRect(topLeft.X, topLeft.Y, Math.Max(0, width), Math.Max(0, height), out caretRect);
+    }
+
+    private static bool TryReadMsaaCaret(IntPtr windowHandle, out CaretPixelRect caretRect)
+    {
+        caretRect = default;
+        if (windowHandle == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var iid = AccessibleInterfaceId;
+        var hr = NativeMethods.AccessibleObjectFromWindow(
+            windowHandle,
+            NativeMethods.ObjIdCaret,
+            ref iid,
+            out var accessibleObject);
+
+        if (hr != 0 || accessibleObject is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (accessibleObject is not IAccessible accessible)
+            {
+                return false;
+            }
+
+            accessible.accLocation(out var left, out var top, out var width, out var height, 0);
+            return TryBuildValidCaretRect(left, top, width, height, out caretRect);
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (Marshal.IsComObject(accessibleObject))
+            {
+                Marshal.ReleaseComObject(accessibleObject);
+            }
+        }
+    }
+
+    private static bool TryReadUiAutomationCaret(out CaretPixelRect caretRect)
+    {
+        caretRect = default;
+        try
+        {
+            var focused = AutomationElement.FocusedElement;
+            if (focused is null)
+            {
+                return false;
+            }
+
+            if (!focused.TryGetCurrentPattern(TextPattern.Pattern, out var patternObj)
+                || patternObj is not TextPattern textPattern)
+            {
+                return false;
+            }
+
+            var selection = textPattern.GetSelection();
+            if (selection is null || selection.Length == 0)
+            {
+                return false;
+            }
+
+            var range = selection[0];
+            var rects = range.GetBoundingRectangles();
+            if (rects.Length > 0)
+            {
+                var first = rects[0];
+                return TryBuildValidCaretRect(
+                    (int)Math.Round(first.Left),
+                    (int)Math.Round(first.Top),
+                    (int)Math.Round(first.Width),
+                    (int)Math.Round(first.Height),
+                    out caretRect);
+            }
+
+            var expanded = range.Clone();
+            if (expanded.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -1) != 0)
+            {
+                rects = expanded.GetBoundingRectangles();
+                if (rects.Length > 0)
+                {
+                    var last = rects[^1];
+                    return TryBuildValidCaretRect(
+                        (int)Math.Round(last.Right),
+                        (int)Math.Round(last.Top),
+                        2,
+                        (int)Math.Round(last.Height),
+                        out caretRect);
+                }
+            }
+
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool TryBuildValidCaretRect(
+        int left,
+        int top,
+        int width,
+        int height,
+        out CaretPixelRect caretRect)
+    {
+        caretRect = default;
+        if (height < 8 || height > 260 || width < 0 || width > 600)
+        {
+            return false;
+        }
+
+        if (left == 0 && top == 0 && width <= 2)
+        {
+            return false;
+        }
+
+        if (left < -16000 || top < -16000 || left > 32000 || top > 32000)
+        {
+            return false;
+        }
+
+        caretRect = new CaretPixelRect(left, top, width, height);
+        return true;
+    }
+
+    public void Dispose()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _isDisposed = true;
+        if (_caretEventHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWinEvent(_caretEventHook);
+            _caretEventHook = IntPtr.Zero;
+        }
+
+        try
+        {
+            _wakeSignal.Set();
+        }
+        catch
+        {
+        }
+
+        _workerThread.Join(300);
+        _wakeSignal.Dispose();
+    }
+}

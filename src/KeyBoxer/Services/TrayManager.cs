@@ -19,6 +19,7 @@ public sealed class TrayManager : IDisposable
     private readonly ToolStripMenuItem _chartSparklineItem;
     private readonly ToolStripMenuItem _lockMenuItem;
     private readonly ToolStripMenuItem _autoHideAtEdgeItem;
+    private readonly ToolStripMenuItem _followCaretItem;
     private readonly ToolStripMenuItem _resetPositionItem;
     private readonly ToolStripMenuItem _autoStartMenuItem;
     private readonly ToolStripMenuItem _checkUpdatesItem;
@@ -60,6 +61,9 @@ public sealed class TrayManager : IDisposable
         _autoHideAtEdgeItem = new ToolStripMenuItem();
         _autoHideAtEdgeItem.Click += (_, _) => ToggleAutoHideAtEdgeRequested?.Invoke(this, EventArgs.Empty);
 
+        _followCaretItem = new ToolStripMenuItem();
+        _followCaretItem.Click += (_, _) => ToggleFollowTypingCaretRequested?.Invoke(this, EventArgs.Empty);
+
         _resetPositionItem = new ToolStripMenuItem();
         _resetPositionItem.Click += (_, _) => ResetPositionRequested?.Invoke(this, EventArgs.Empty);
 
@@ -80,6 +84,7 @@ public sealed class TrayManager : IDisposable
         _contextMenu.Items.Add(new ToolStripSeparator());
         _contextMenu.Items.Add(_lockMenuItem);
         _contextMenu.Items.Add(_autoHideAtEdgeItem);
+        _contextMenu.Items.Add(_followCaretItem);
         _contextMenu.Items.Add(_resetPositionItem);
         _contextMenu.Items.Add(_autoStartMenuItem);
         _contextMenu.Items.Add(_checkUpdatesItem);
@@ -110,6 +115,7 @@ public sealed class TrayManager : IDisposable
     public event EventHandler? ToggleChartModeRequested;
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ToggleAutoHideAtEdgeRequested;
+    public event EventHandler? ToggleFollowTypingCaretRequested;
     public event EventHandler? ResetPositionRequested;
     public event EventHandler? ToggleAutoStartRequested;
     public event EventHandler? CheckForUpdatesRequested;
@@ -133,6 +139,7 @@ public sealed class TrayManager : IDisposable
         _chartSparklineItem.Checked = settings.ChartMode == OverlayChartMode.Sparkline3h;
         _lockMenuItem.Checked = settings.IsClickThroughLocked;
         _autoHideAtEdgeItem.Checked = settings.AutoHideAtScreenEdge;
+        _followCaretItem.Checked = settings.FollowTypingCaret;
         _autoStartMenuItem.Checked = settings.AutoStartEnabled;
     }
 
@@ -173,6 +180,7 @@ public sealed class TrayManager : IDisposable
         _chartSparklineItem.Text = strings.MenuChartSparkline;
         _lockMenuItem.Text = strings.MenuLockClickThrough;
         _autoHideAtEdgeItem.Text = strings.MenuAutoHideAtEdge;
+        _followCaretItem.Text = strings.MenuFollowTypingCaret;
         _resetPositionItem.Text = strings.MenuResetPosition;
         _autoStartMenuItem.Text = strings.MenuAutoStart;
         ApplyUpdateMenuLabel(strings);
