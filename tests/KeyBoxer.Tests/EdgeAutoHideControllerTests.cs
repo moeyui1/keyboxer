@@ -100,6 +100,17 @@ public sealed class EdgeAutoHideControllerTests
     }
 
     [Fact]
+    public void Evaluate_DefaultIdleCollapseDelayIsTwentySeconds()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(20.0), EdgeAutoHideController.DefaultIdleCollapseDelay);
+
+        var controller = new EdgeAutoHideController();
+        Assert.False(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(0))));
+        Assert.False(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(19.9))));
+        Assert.True(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(20.0))));
+    }
+
+    [Fact]
     public void TriggerManualPeek_ExpandsTemporarilyThenCollapsesAgain()
     {
         var controller = new EdgeAutoHideController(

@@ -12,7 +12,7 @@ public readonly record struct EdgeAutoHideInputs(
 
 public sealed class EdgeAutoHideController
 {
-    public static readonly TimeSpan DefaultIdleCollapseDelay = TimeSpan.FromSeconds(3.5);
+    public static readonly TimeSpan DefaultIdleCollapseDelay = TimeSpan.FromSeconds(20.0);
     public static readonly TimeSpan DefaultManualPeekDuration = TimeSpan.FromSeconds(5.0);
     public static readonly TimeSpan DefaultWakeBurstWindow = TimeSpan.FromSeconds(3.0);
     public const int DefaultAutoExpandKeyThreshold = 6;
