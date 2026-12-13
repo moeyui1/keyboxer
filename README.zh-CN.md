@@ -133,6 +133,19 @@ dotnet build KeyBoxer.sln -c Release
 
 ---
 
+## 常见问题（FAQ）
+
+### 这个程序会影响键盘输入或增加按键延迟吗（特别是打游戏时）？
+
+**不会增加输入延迟，也不会拦截、修改或卡顿前台按键输入。**
+
+- **不使用同步阻塞钩子**：KeyBoxer 完全没有使用 `SetWindowsHookEx(WH_KEYBOARD_LL)` 这类串联在系统输入链上的全局键盘钩子，不会因回调处理拖慢全系统按键响应。
+- **Win32 Raw Input 异步旁路抄送**：仅注册 `RIDEV_INPUTSINK`（不启用 `RIDEV_NOLEGACY` 等独占/屏蔽标志）。Windows 会将按键事件异步复制一份 `WM_INPUT` 投递到 KeyBoxer 自己的消息队列，前台应用或游戏完全独立接收原始输入，无需等待 KeyBoxer 处理完成。
+- **无驱动、无注入、不抢焦点**：不安装内核过滤驱动，不注入 DirectX/Vulkan 渲染管线（不触碰游戏反作弊），悬浮窗带有 `WS_EX_NOACTIVATE` 绝不抢占输入焦点，退出时通过 `RIDEV_REMOVE` 干净注销监听。
+- **游戏时零渲染争抢**：回调复用 128 字节预分配缓冲区，窗口采用 `RenderMode.SoftwareOnly` 不占 GPU，全屏游戏时自动隐藏并暂停渲染定时器（CPU / GPU 渲染开销均为 `0%`）。
+
+---
+
 ## 致谢与协议
 
 - 本项目采用 [MIT License](LICENSE) 开源。

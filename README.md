@@ -133,6 +133,19 @@ Pushing a semantic version tag (`v*`, e.g. `v1.0.0`) automatically triggers [`.g
 
 ---
 
+## FAQ
+
+### Does KeyBoxer affect keyboard input or add input latency (especially in games)?
+
+**No — zero added input latency and zero interception.**
+
+- **No synchronous global keyboard hook**: KeyBoxer does **not** use `SetWindowsHookEx(WH_KEYBOARD_LL)`, which sits inline in the Windows input chain and can stall keystrokes if a hook callback slows down.
+- **Passive asynchronous Raw Input copy**: KeyBoxer registers only `RIDEV_INPUTSINK` via Win32 Raw Input (never exclusive/blocking flags such as `RIDEV_NOLEGACY`). Windows delivers an asynchronous `WM_INPUT` copy directly to KeyBoxer's own message queue — your foreground app or game receives raw input completely independently without ever waiting on KeyBoxer.
+- **No kernel driver, no DLL injection, no focus stealing**: KeyBoxer installs no filter driver, never injects into DirectX/Vulkan rendering pipelines (anti-cheat friendly), uses `WS_EX_NOACTIVATE` so it never steals focus, and unregisters cleanly with `RIDEV_REMOVE` on exit.
+- **Zero gaming GPU/render contention**: Overlay rendering uses `RenderMode.SoftwareOnly` (no D3D9 GPU device), reuses a pre-allocated 128-byte buffer per Raw Input packet, and automatically hides & stops its render timer during fullscreen games.
+
+---
+
 ## Credits & License
 
 - Licensed under the [MIT License](LICENSE).
