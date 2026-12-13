@@ -193,6 +193,14 @@ public sealed class EdgeAutoHideController
         _hasActivityTimestamp = true;
     }
 
+    public void RequestQuickCollapse(TimeSpan now, TimeSpan graceDelay)
+    {
+        var clampedGrace = graceDelay < TimeSpan.Zero ? TimeSpan.Zero : graceDelay;
+        _lastActivityTime = now - (_idleCollapseDelay - clampedGrace);
+        _hasActivityTimestamp = true;
+        _manualPeekUntil = TimeSpan.MinValue;
+    }
+
     public bool Evaluate(EdgeAutoHideInputs inputs)
     {
         if (!_hasActivityTimestamp)

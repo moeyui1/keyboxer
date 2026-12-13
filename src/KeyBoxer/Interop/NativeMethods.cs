@@ -30,6 +30,7 @@ internal static class NativeMethods
     internal static readonly IntPtr HwndTopMost = new(-1);
     internal const uint SwpNoSize = 0x0001;
     internal const uint SwpNoMove = 0x0002;
+    internal const uint SwpNoZOrder = 0x0004;
     internal const uint SwpNoActivate = 0x0010;
 
     internal const uint MonitorDefaultToNearest = 0x00000002;
@@ -37,6 +38,7 @@ internal static class NativeMethods
     internal const int DwmwaCloaked = 14;
 
     internal const uint EventSystemForeground = 0x0003;
+    internal const uint EventObjectFocus = 0x8005;
     internal const uint EventObjectLocationChange = 0x800B;
     internal const uint WinEventOutOfContext = 0x0000;
     internal const uint WinEventSkipOwnProcess = 0x0002;

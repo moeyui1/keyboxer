@@ -24,6 +24,20 @@ public static class WindowPositionClamper
         return ClampToSingleScreen(new WindowPoint(centeredLeft, desiredTop), windowWidth, windowHeight, primaryWorkArea);
     }
 
+    public static WindowPoint GetDefaultDockedHomePosition(
+        ScreenRect primaryWorkArea,
+        double windowWidth,
+        double windowHeight)
+    {
+        var rightAlignedLeft = primaryWorkArea.Right - windowWidth;
+        var comfortableTop = primaryWorkArea.Top + Math.Round(primaryWorkArea.Height * 0.22);
+        return ClampToSingleScreen(
+            new WindowPoint(rightAlignedLeft, comfortableTop),
+            windowWidth,
+            windowHeight,
+            primaryWorkArea);
+    }
+
     public static WindowPoint Clamp(
         WindowPoint desiredPosition,
         double windowWidth,

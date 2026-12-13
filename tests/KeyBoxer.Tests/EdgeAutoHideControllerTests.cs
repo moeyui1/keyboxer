@@ -111,6 +111,17 @@ public sealed class EdgeAutoHideControllerTests
     }
 
     [Fact]
+    public void RequestQuickCollapse_CollapsesShortlyAfterReturningToEdge()
+    {
+        var controller = new EdgeAutoHideController();
+        controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(0)));
+
+        controller.RequestQuickCollapse(TimeSpan.FromSeconds(10.0), TimeSpan.FromMilliseconds(550));
+        Assert.False(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(10.3))));
+        Assert.True(controller.Evaluate(CreateInputs(DockedScreenEdge.Right, TimeSpan.FromSeconds(10.6))));
+    }
+
+    [Fact]
     public void TriggerManualPeek_ExpandsTemporarilyThenCollapsesAgain()
     {
         var controller = new EdgeAutoHideController(

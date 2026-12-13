@@ -36,7 +36,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.IgnoreRepeatedSameKey);
         Assert.True(settings.SnapToScreenEdges);
         Assert.True(settings.AutoHideAtScreenEdge);
-        Assert.False(settings.FollowTypingCaret);
+        Assert.True(settings.FollowTypingCaret);
         Assert.True(settings.HideInFullscreen);
         Assert.False(settings.IsClickThroughLocked);
         Assert.True(settings.AutoCheckUpdates);
@@ -68,7 +68,7 @@ public sealed class SettingsStoreTests : IDisposable
             IgnoreRepeatedSameKey = false,
             SnapToScreenEdges = false,
             AutoHideAtScreenEdge = false,
-            FollowTypingCaret = true,
+            FollowTypingCaret = false,
             HideInFullscreen = false,
             IsClickThroughLocked = true,
             AutoStartEnabled = true,
@@ -96,7 +96,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(loaded.IgnoreRepeatedSameKey);
         Assert.False(loaded.SnapToScreenEdges);
         Assert.False(loaded.AutoHideAtScreenEdge);
-        Assert.True(loaded.FollowTypingCaret);
+        Assert.False(loaded.FollowTypingCaret);
         Assert.False(loaded.HideInFullscreen);
         Assert.True(loaded.IsClickThroughLocked);
         Assert.True(loaded.AutoStartEnabled);
@@ -178,7 +178,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(loaded.IgnoreRepeatedSameKey);
         Assert.True(loaded.SnapToScreenEdges);
         Assert.True(loaded.AutoHideAtScreenEdge);
-        Assert.False(loaded.FollowTypingCaret);
+        Assert.True(loaded.FollowTypingCaret);
         Assert.True(loaded.HideInFullscreen);
         Assert.True(loaded.AutoCheckUpdates);
         Assert.Null(loaded.SkippedUpdateVersion);

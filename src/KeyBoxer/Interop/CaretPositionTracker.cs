@@ -26,10 +26,13 @@ internal sealed class CaretPositionTracker : IDisposable
     private readonly StringBuilder _classNameBuffer = new(64);
     private readonly Thread _workerThread;
     private readonly NativeMethods.WinEventDelegate _caretLocationCallback;
+    private readonly NativeMethods.WinEventDelegate _focusChangedCallback;
 
     private IntPtr _caretEventHook;
+    private IntPtr _focusEventHook;
     private volatile bool _isDisposed;
     private volatile bool _isTrackingActive;
+    private int _pendingSingleProbe;
     private long _lastProbeTickMs;
     private long _lastUiaProbeTickMs;
 
@@ -37,12 +40,22 @@ internal sealed class CaretPositionTracker : IDisposable
     {
         _onCaretMeasured = onCaretMeasured;
         _caretLocationCallback = HandleCaretWinEvent;
+        _focusChangedCallback = HandleFocusWinEvent;
 
         _caretEventHook = NativeMethods.SetWinEventHook(
             NativeMethods.EventObjectLocationChange,
             NativeMethods.EventObjectLocationChange,
             IntPtr.Zero,
             _caretLocationCallback,
+            0,
+            0,
+            NativeMethods.WinEventOutOfContext | NativeMethods.WinEventSkipOwnProcess);
+
+        _focusEventHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EventObjectFocus,
+            NativeMethods.EventObjectFocus,
+            IntPtr.Zero,
+            _focusChangedCallback,
             0,
             0,
             NativeMethods.WinEventOutOfContext | NativeMethods.WinEventSkipOwnProcess);
@@ -59,6 +72,23 @@ internal sealed class CaretPositionTracker : IDisposable
     public void SetTrackingActive(bool active)
     {
         _isTrackingActive = active;
+    }
+
+    public void RequestSingleProbe()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        Interlocked.Exchange(ref _pendingSingleProbe, 1);
+        try
+        {
+            _wakeSignal.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     public void RequestProbe()
@@ -91,6 +121,25 @@ internal sealed class CaretPositionTracker : IDisposable
             || !_isTrackingActive
             || eventType != NativeMethods.EventObjectLocationChange
             || idObject != NativeMethods.ObjIdCaretSigned)
+        {
+            return;
+        }
+
+        RequestProbe();
+    }
+
+    private void HandleFocusWinEvent(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime)
+    {
+        if (_isDisposed
+            || !_isTrackingActive
+            || eventType != NativeMethods.EventObjectFocus)
         {
             return;
         }
@@ -145,7 +194,8 @@ internal sealed class CaretPositionTracker : IDisposable
     {
         try
         {
-            if (!_isTrackingActive)
+            var isSingleProbe = Interlocked.Exchange(ref _pendingSingleProbe, 0) == 1;
+            if (!_isTrackingActive && !isSingleProbe)
             {
                 return null;
             }
@@ -395,6 +445,12 @@ internal sealed class CaretPositionTracker : IDisposable
         {
             NativeMethods.UnhookWinEvent(_caretEventHook);
             _caretEventHook = IntPtr.Zero;
+        }
+
+        if (_focusEventHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWinEvent(_focusEventHook);
+            _focusEventHook = IntPtr.Zero;
         }
 
         try
