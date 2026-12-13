@@ -30,8 +30,11 @@ public partial class OverlayWindow : Window
     private static readonly TimeSpan ExpandFadeDuration = TimeSpan.FromMilliseconds(190);
     private static readonly TimeSpan HandleHideDuration = TimeSpan.FromMilliseconds(140);
     private static readonly TimeSpan HoverNudgeDuration = TimeSpan.FromMilliseconds(120);
+    private static readonly TimeSpan CaretFollowIdleReturnDelay = TimeSpan.FromSeconds(5.0);
     private static readonly TimeSpan CaretFocusLostDebounce = TimeSpan.FromMilliseconds(450);
     private static readonly TimeSpan ReturnHomeQuickCollapseDelay = TimeSpan.FromMilliseconds(550);
+    private static readonly TimeSpan PortalDepartDuration = TimeSpan.FromMilliseconds(75);
+    private static readonly TimeSpan PortalArriveDuration = TimeSpan.FromMilliseconds(155);
     private const int TopmostAssertEveryNTicks = 4;
 
     private static readonly Geometry ChevronLeftGeometry = CreateFrozenGeometry("M 5.5,1 L 1,5.5 L 5.5,10");
@@ -92,6 +95,14 @@ public partial class OverlayWindow : Window
     private bool _isSpringSubscribed;
     private TimeSpan _lastSpringRenderTime;
     private bool _quickCollapseOnHomeArrival;
+    private bool _isPortalTransitionActive;
+    private int _portalPhase;
+    private TimeSpan _portalPhaseStartTime;
+    private WindowPoint _portalSegmentStart;
+    private WindowPoint _portalSegmentEnd;
+    private WindowPoint _portalArriveStart;
+    private WindowPoint _portalFinalTarget;
+    private IReadOnlyList<ScreenRect>? _cachedScreenWorkAreas;
     private DockedScreenEdge _currentDockedEdge = DockedScreenEdge.None;
     private DockedScreenEdge _collapsedVisualEdge = DockedScreenEdge.None;
     private bool _isEdgeCollapsed;
@@ -702,6 +713,11 @@ public partial class OverlayWindow : Window
             _isPeakHistoryDirty = false;
         }
 
+        if (_caretFollowPhase == CaretFollowPhase.FollowingCaret)
+        {
+            UpdateCaretFollowLifecycle();
+        }
+
         UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
     }
 
@@ -1251,7 +1267,7 @@ public partial class OverlayWindow : Window
 
         _caretLostSince = null;
 
-        var visual = MeasureVisualCapsule();
+        var visual = MeasureVisualCapsule(forceLayout: false);
         var primaryWorkArea = GetPrimaryWorkArea();
         var allWorkAreas = GetAllScreenWorkAreas(primaryWorkArea);
         var targetCapsule = CaretFollowPositioner.ComputeTargetCapsulePosition(
@@ -1267,6 +1283,7 @@ public partial class OverlayWindow : Window
             targetCapsule.Left - visual.OffsetLeft,
             targetCapsule.Top - visual.OffsetTop);
 
+        var launchedFromCollapsedEdge = false;
         if (_caretFollowPhase != CaretFollowPhase.FollowingCaret)
         {
             if (_caretFollowPhase == CaretFollowPhase.AtHome)
@@ -1281,13 +1298,15 @@ public partial class OverlayWindow : Window
 
             if (_isEdgeCollapsed)
             {
-                TransitionToEdgeExpanded(animate: true);
+                var previewPlan = WindowSpringAnimator.PlanTransition(new WindowPoint(Left, Top), targetWindow);
+                launchedFromCollapsedEdge = previewPlan.UsePortal;
+                TransitionToEdgeExpanded(animate: !launchedFromCollapsedEdge);
             }
 
             EnsureActiveRefreshTimerRunning();
         }
 
-        StartSpringGlide(targetWindow, WindowSpringAnimator.CaretGlideSmoothTime);
+        StartSpringGlide(targetWindow, WindowSpringAnimator.CaretGlideSmoothTime, skipPortalDepart: launchedFromCollapsedEdge);
     }
 
     private void UpdateCaretFollowLifecycle()
@@ -1308,7 +1327,7 @@ public partial class OverlayWindow : Window
         var now = _monotonicClock.Elapsed;
         var lostFocusLongEnough = _caretLostSince.HasValue && (now - _caretLostSince.Value) >= CaretFocusLostDebounce;
         var idleLongEnough = _lastCaretActivityTime != TimeSpan.MinValue
-            && (now - _lastCaretActivityTime) >= EdgeAutoHideController.DefaultIdleCollapseDelay;
+            && (now - _lastCaretActivityTime) >= CaretFollowIdleReturnDelay;
 
         if (lostFocusLongEnough || idleLongEnough)
         {
@@ -1377,9 +1396,38 @@ public partial class OverlayWindow : Window
         return new WindowPoint(clampedCapsule.Left - visual.OffsetLeft, clampedCapsule.Top - visual.OffsetTop);
     }
 
-    private void StartSpringGlide(WindowPoint targetWindowPoint, double smoothTimeSeconds)
+    private void StartSpringGlide(WindowPoint targetWindowPoint, double smoothTimeSeconds, bool skipPortalDepart = false)
     {
-        _springAnimator.AnimateTo(new WindowPoint(Left, Top), targetWindowPoint, smoothTimeSeconds);
+        var currentPosition = new WindowPoint(Left, Top);
+        if (_isPortalTransitionActive)
+        {
+            _portalFinalTarget = targetWindowPoint;
+            if (_portalPhase == 1)
+            {
+                _portalSegmentEnd = targetWindowPoint;
+            }
+            else
+            {
+                var updatedPlan = WindowSpringAnimator.PlanTransition(currentPosition, targetWindowPoint);
+                _portalArriveStart = updatedPlan.UsePortal ? updatedPlan.ArriveStart : currentPosition;
+            }
+
+            return;
+        }
+
+        var portalPlan = WindowSpringAnimator.PlanTransition(currentPosition, targetWindowPoint);
+        if (portalPlan.UsePortal)
+        {
+            BeginPortalTransition(
+                currentPosition,
+                portalPlan.DepartTarget,
+                portalPlan.ArriveStart,
+                targetWindowPoint,
+                skipDepart: skipPortalDepart);
+            return;
+        }
+
+        _springAnimator.AnimateTo(currentPosition, targetWindowPoint, smoothTimeSeconds);
         if (!_springAnimator.IsRunning)
         {
             ApplyAtomicWindowPosition(targetWindowPoint, syncLogicalProperties: true);
@@ -1391,6 +1439,45 @@ public partial class OverlayWindow : Window
             return;
         }
 
+        EnsureSpringRenderingSubscribed();
+    }
+
+    private void BeginPortalTransition(
+        WindowPoint startPosition,
+        WindowPoint departTarget,
+        WindowPoint arriveStart,
+        WindowPoint finalTarget,
+        bool skipDepart)
+    {
+        _springAnimator.SnapTo(startPosition);
+        _isPortalTransitionActive = true;
+        _portalPhaseStartTime = _monotonicClock.Elapsed;
+        _portalArriveStart = arriveStart;
+        _portalFinalTarget = finalTarget;
+
+        CapsuleBorder.BeginAnimation(OpacityProperty, null);
+        SyncFrostedGlassBackdrop();
+
+        if (skipDepart)
+        {
+            _portalPhase = 1;
+            _portalSegmentStart = arriveStart;
+            _portalSegmentEnd = finalTarget;
+            CapsuleBorder.Opacity = 0.0;
+            ApplyAtomicWindowPosition(arriveStart, syncLogicalProperties: false);
+        }
+        else
+        {
+            _portalPhase = 0;
+            _portalSegmentStart = startPosition;
+            _portalSegmentEnd = departTarget;
+        }
+
+        EnsureSpringRenderingSubscribed();
+    }
+
+    private void EnsureSpringRenderingSubscribed()
+    {
         if (!_isSpringSubscribed)
         {
             _lastSpringRenderTime = _monotonicClock.Elapsed;
@@ -1407,12 +1494,31 @@ public partial class OverlayWindow : Window
             _isSpringSubscribed = false;
         }
 
+        if (_isPortalTransitionActive)
+        {
+            _isPortalTransitionActive = false;
+            CapsuleBorder.Opacity = _isEdgeCollapsed ? 0.0 : 1.0;
+            SyncFrostedGlassBackdrop();
+        }
+
         _springAnimator.SnapTo(new WindowPoint(Left, Top));
     }
 
     private void OnSpringCompositionRendering(object? sender, EventArgs args)
     {
-        if (!_springAnimator.IsRunning || _isHiddenForFullscreen || _isDragging)
+        if (_isHiddenForFullscreen || _isDragging)
+        {
+            StopSpringGlide();
+            return;
+        }
+
+        if (_isPortalTransitionActive)
+        {
+            StepPortalTransition(_monotonicClock.Elapsed);
+            return;
+        }
+
+        if (!_springAnimator.IsRunning)
         {
             StopSpringGlide();
             return;
@@ -1438,6 +1544,59 @@ public partial class OverlayWindow : Window
                 _isSpringSubscribed = false;
             }
 
+            if (_caretFollowPhase == CaretFollowPhase.ReturningHome)
+            {
+                FinishReturnToHome();
+            }
+        }
+    }
+
+    private void StepPortalTransition(TimeSpan now)
+    {
+        if (_portalPhase == 0)
+        {
+            var rawT = Math.Clamp((now - _portalPhaseStartTime).TotalMilliseconds / PortalDepartDuration.TotalMilliseconds, 0.0, 1.0);
+            var easedT = rawT * rawT * rawT;
+            var pos = new WindowPoint(
+                _portalSegmentStart.Left + (_portalSegmentEnd.Left - _portalSegmentStart.Left) * easedT,
+                _portalSegmentStart.Top + (_portalSegmentEnd.Top - _portalSegmentStart.Top) * easedT);
+            ApplyAtomicWindowPosition(pos, syncLogicalProperties: false);
+            CapsuleBorder.Opacity = Math.Clamp(1.0 - rawT, 0.0, 1.0);
+
+            if (rawT >= 1.0)
+            {
+                _portalPhase = 1;
+                _portalPhaseStartTime = now;
+                _portalSegmentStart = _portalArriveStart;
+                _portalSegmentEnd = _portalFinalTarget;
+                ApplyAtomicWindowPosition(_portalSegmentStart, syncLogicalProperties: false);
+            }
+
+            return;
+        }
+
+        var arriveRawT = Math.Clamp((now - _portalPhaseStartTime).TotalMilliseconds / PortalArriveDuration.TotalMilliseconds, 0.0, 1.0);
+        var inv = 1.0 - arriveRawT;
+        var arriveEasedT = 1.0 - inv * inv * inv;
+        var arrivePos = new WindowPoint(
+            _portalSegmentStart.Left + (_portalSegmentEnd.Left - _portalSegmentStart.Left) * arriveEasedT,
+            _portalSegmentStart.Top + (_portalSegmentEnd.Top - _portalSegmentStart.Top) * arriveEasedT);
+        var completed = arriveRawT >= 1.0;
+        ApplyAtomicWindowPosition(completed ? _portalFinalTarget : arrivePos, syncLogicalProperties: completed);
+        CapsuleBorder.Opacity = Math.Clamp(arriveEasedT, 0.0, 1.0);
+
+        if (completed)
+        {
+            _isPortalTransitionActive = false;
+            CapsuleBorder.Opacity = 1.0;
+            _springAnimator.SnapTo(_portalFinalTarget);
+            if (_isSpringSubscribed)
+            {
+                CompositionTarget.Rendering -= OnSpringCompositionRendering;
+                _isSpringSubscribed = false;
+            }
+
+            SyncFrostedGlassBackdrop();
             if (_caretFollowPhase == CaretFollowPhase.ReturningHome)
             {
                 FinishReturnToHome();
@@ -2168,9 +2327,13 @@ public partial class OverlayWindow : Window
         }
     }
 
-    private (double OffsetLeft, double OffsetTop, double Width, double Height) MeasureVisualCapsule()
+    private (double OffsetLeft, double OffsetTop, double Width, double Height) MeasureVisualCapsule(bool forceLayout = true)
     {
-        UpdateLayout();
+        if (forceLayout || CapsuleBorder.ActualWidth <= 1.0 || CapsuleBorder.ActualHeight <= 1.0)
+        {
+            UpdateLayout();
+        }
+
         var capsuleWidth = CapsuleBorder.ActualWidth > 1.0 ? CapsuleBorder.ActualWidth : _currentSizeMetrics.MinWidth;
         var capsuleHeight = CapsuleBorder.ActualHeight > 1.0 ? CapsuleBorder.ActualHeight : 34.0;
 
@@ -2194,10 +2357,16 @@ public partial class OverlayWindow : Window
 
     private IReadOnlyList<ScreenRect> GetAllScreenWorkAreas(ScreenRect primaryWorkArea)
     {
+        if (_cachedScreenWorkAreas is not null)
+        {
+            return _cachedScreenWorkAreas;
+        }
+
         var screens = System.Windows.Forms.Screen.AllScreens;
         if (screens.Length <= 1)
         {
-            return [primaryWorkArea];
+            _cachedScreenWorkAreas = [primaryWorkArea];
+            return _cachedScreenWorkAreas;
         }
 
         var source = PresentationSource.FromVisual(this);
@@ -2221,6 +2390,7 @@ public partial class OverlayWindow : Window
                 Math.Max(1.0, bottomRight.Y - topLeft.Y)));
         }
 
+        _cachedScreenWorkAreas = result;
         return result;
     }
 
@@ -2354,6 +2524,7 @@ public partial class OverlayWindow : Window
             && _currentSettings.EnableFrostedGlass
             && _currentSettings.BackgroundOpacity > 0.02
             && !_isEdgeCollapsed
+            && !_isPortalTransitionActive
             && !_isHiddenForFullscreen;
     }
 
@@ -2553,6 +2724,7 @@ public partial class OverlayWindow : Window
     {
         Dispatcher.BeginInvoke(() =>
         {
+            _cachedScreenWorkAreas = null;
             AnchorDockedEdgeAndClamp(persistIfMoved: true);
             UpdateFullscreenVisibility();
             UpdateEdgeAutoHideState(animate: false);

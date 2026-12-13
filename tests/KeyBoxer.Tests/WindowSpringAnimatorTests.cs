@@ -51,4 +51,22 @@ public sealed class WindowSpringAnimatorTests
         Assert.Equal(beforeRetarget.Top, animator.Current.Top, precision: 5);
         Assert.True(animator.IsRunning);
     }
+
+    [Fact]
+    public void PlanTransition_UsesDirectSpringForShortMovesAndDirectionalPortalForLargeSpans()
+    {
+        var shortPlan = WindowSpringAnimator.PlanTransition(
+            new WindowPoint(500, 400),
+            new WindowPoint(680, 440));
+        Assert.False(shortPlan.UsePortal);
+
+        var longPlan = WindowSpringAnimator.PlanTransition(
+            new WindowPoint(1800, 200),
+            new WindowPoint(400, 200));
+        Assert.True(longPlan.UsePortal);
+        Assert.Equal(1800 - WindowSpringAnimator.PortalDepartDistanceDip, longPlan.DepartTarget.Left, precision: 3);
+        Assert.Equal(400 + WindowSpringAnimator.PortalArriveDistanceDip, longPlan.ArriveStart.Left, precision: 3);
+        Assert.Equal(200, longPlan.DepartTarget.Top, precision: 3);
+        Assert.Equal(200, longPlan.ArriveStart.Top, precision: 3);
+    }
 }

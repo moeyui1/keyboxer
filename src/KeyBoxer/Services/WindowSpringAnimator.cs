@@ -1,11 +1,40 @@
 namespace KeyBoxer.Services;
 
+public readonly record struct PortalGlidePlan(
+    bool UsePortal,
+    WindowPoint DepartTarget,
+    WindowPoint ArriveStart);
+
 public sealed class WindowSpringAnimator
 {
     public const double CaretGlideSmoothTime = 0.068;
     public const double ReturnHomeSmoothTime = 0.092;
     public const double SettleDistanceThreshold = 0.35;
     public const double SettleVelocityThreshold = 3.0;
+    public const double PortalJumpThresholdDip = 360.0;
+    public const double PortalDepartDistanceDip = 44.0;
+    public const double PortalArriveDistanceDip = 52.0;
+
+    public static PortalGlidePlan PlanTransition(WindowPoint from, WindowPoint to)
+    {
+        var dx = to.Left - from.Left;
+        var dy = to.Top - from.Top;
+        var distance = Math.Sqrt(dx * dx + dy * dy);
+        if (distance <= PortalJumpThresholdDip || distance < 1.0)
+        {
+            return new PortalGlidePlan(false, from, to);
+        }
+
+        var unitX = dx / distance;
+        var unitY = dy / distance;
+        var departTarget = new WindowPoint(
+            from.Left + unitX * PortalDepartDistanceDip,
+            from.Top + unitY * PortalDepartDistanceDip);
+        var arriveStart = new WindowPoint(
+            to.Left - unitX * PortalArriveDistanceDip,
+            to.Top - unitY * PortalArriveDistanceDip);
+        return new PortalGlidePlan(true, departTarget, arriveStart);
+    }
 
     private double _currentX;
     private double _currentY;
