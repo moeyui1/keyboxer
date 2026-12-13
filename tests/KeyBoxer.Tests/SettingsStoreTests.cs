@@ -24,11 +24,13 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(ThemeCatalog.ObsidianId, settings.ThemeId);
         Assert.Equal("#14161B", settings.BackgroundColorHex);
         Assert.Equal(0.60, settings.BackgroundOpacity, precision: 5);
+        Assert.True(settings.EnableFrostedGlass);
         Assert.Equal(10, settings.WindowSeconds);
         Assert.Equal(OverlaySizePreset.Medium, settings.SizePreset);
         Assert.Equal(OverlayFontPreset.Outfit, settings.FontPreset);
         Assert.Equal(AppLanguage.Auto, settings.Language);
         Assert.Equal(OverlayStickerMode.None, settings.StickerMode);
+        Assert.Equal(OverlayNumberMode.Number, settings.NumberMode);
         Assert.True(settings.ShowApmNumber);
         Assert.True(settings.ShowApmUnit);
         Assert.Equal(OverlayChartMode.None, settings.ChartMode);
@@ -56,11 +58,12 @@ public sealed class SettingsStoreTests : IDisposable
             ThemeId = ThemeCatalog.CyberNeonId,
             BackgroundColorHex = "1e293b",
             BackgroundOpacity = 0.65,
+            EnableFrostedGlass = false,
             SizePreset = OverlaySizePreset.Large,
             FontPreset = OverlayFontPreset.ChakraPetch,
             Language = AppLanguage.English,
             StickerMode = OverlayStickerMode.Flame,
-            ShowApmNumber = false,
+            NumberMode = OverlayNumberMode.ProgressBar,
             ShowApmUnit = false,
             ChartMode = OverlayChartMode.Sparkline3h,
             WindowSeconds = 30,
@@ -84,10 +87,12 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(ThemeCatalog.CyberNeonId, loaded.ThemeId);
         Assert.Equal("#1E293B", loaded.BackgroundColorHex);
         Assert.Equal(0.65, loaded.BackgroundOpacity, precision: 5);
+        Assert.False(loaded.EnableFrostedGlass);
         Assert.Equal(OverlaySizePreset.Large, loaded.SizePreset);
         Assert.Equal(OverlayFontPreset.ChakraPetch, loaded.FontPreset);
         Assert.Equal(AppLanguage.English, loaded.Language);
         Assert.Equal(OverlayStickerMode.Flame, loaded.StickerMode);
+        Assert.Equal(OverlayNumberMode.ProgressBar, loaded.NumberMode);
         Assert.False(loaded.ShowApmNumber);
         Assert.False(loaded.ShowApmUnit);
         Assert.Equal(OverlayChartMode.Sparkline3h, loaded.ChartMode);
@@ -172,6 +177,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(0.55, loaded.BackgroundOpacity, precision: 5);
         Assert.Equal(OverlaySizePreset.Small, loaded.SizePreset);
         Assert.Equal(OverlayStickerMode.None, loaded.StickerMode);
+        Assert.True(loaded.EnableFrostedGlass);
+        Assert.Equal(OverlayNumberMode.Number, loaded.NumberMode);
         Assert.True(loaded.ShowApmNumber);
         Assert.Equal(OverlayChartMode.None, loaded.ChartMode);
         Assert.True(loaded.EnableSpeedColoring);

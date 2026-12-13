@@ -9,14 +9,36 @@ public sealed class AppSettings
     public static readonly int[] SupportedWindowSeconds = [5, 10, 30, 60];
     public const double DefaultBackgroundOpacity = 0.60;
 
+    private OverlayNumberMode _numberMode = OverlayNumberMode.Number;
+
     public string ThemeId { get; set; } = ThemeCatalog.ObsidianId;
     public string BackgroundColorHex { get; set; } = "#14161B";
     public double BackgroundOpacity { get; set; } = DefaultBackgroundOpacity;
+    public bool EnableFrostedGlass { get; set; } = true;
     public OverlaySizePreset SizePreset { get; set; } = OverlaySizePreset.Medium;
     public OverlayFontPreset FontPreset { get; set; } = OverlayFontPreset.Outfit;
     public AppLanguage Language { get; set; } = AppLanguage.Auto;
     public OverlayStickerMode StickerMode { get; set; } = OverlayStickerMode.None;
-    public bool ShowApmNumber { get; set; } = true;
+    public OverlayNumberMode NumberMode
+    {
+        get => _numberMode;
+        set => _numberMode = value;
+    }
+
+    public bool ShowApmNumber
+    {
+        get => _numberMode is OverlayNumberMode.Number or OverlayNumberMode.NumberAndBar;
+        set
+        {
+            if (_numberMode is OverlayNumberMode.ProgressBar or OverlayNumberMode.NumberAndBar)
+            {
+                return;
+            }
+
+            _numberMode = value ? OverlayNumberMode.Number : OverlayNumberMode.None;
+        }
+    }
+
     public bool ShowApmUnit { get; set; } = true;
     public OverlayChartMode ChartMode { get; set; } = OverlayChartMode.None;
     public int WindowSeconds { get; set; } = 10;
@@ -49,11 +71,12 @@ public sealed class AppSettings
             ThemeId = defaultTheme.Id,
             BackgroundColorHex = defaultTheme.BackgroundHex,
             BackgroundOpacity = defaultTheme.BackgroundOpacity,
+            EnableFrostedGlass = true,
             SizePreset = OverlaySizePreset.Medium,
             FontPreset = OverlayFontPreset.Outfit,
             Language = AppLanguage.Auto,
             StickerMode = OverlayStickerMode.None,
-            ShowApmNumber = true,
+            NumberMode = OverlayNumberMode.Number,
             ShowApmUnit = true,
             ChartMode = OverlayChartMode.None,
             WindowSeconds = 10,
@@ -79,11 +102,12 @@ public sealed class AppSettings
             ThemeId = ThemeId,
             BackgroundColorHex = BackgroundColorHex,
             BackgroundOpacity = BackgroundOpacity,
+            EnableFrostedGlass = EnableFrostedGlass,
             SizePreset = SizePreset,
             FontPreset = FontPreset,
             Language = Language,
             StickerMode = StickerMode,
-            ShowApmNumber = ShowApmNumber,
+            NumberMode = NumberMode,
             ShowApmUnit = ShowApmUnit,
             ChartMode = ChartMode,
             WindowSeconds = WindowSeconds,
@@ -169,14 +193,19 @@ public sealed class AppSettings
             StickerMode = OverlayStickerMode.None;
         }
 
+        if (!Enum.IsDefined(NumberMode))
+        {
+            NumberMode = OverlayNumberMode.Number;
+        }
+
         if (!Enum.IsDefined(ChartMode))
         {
             ChartMode = OverlayChartMode.None;
         }
 
-        if (StickerMode == OverlayStickerMode.None && !ShowApmNumber && ChartMode == OverlayChartMode.None)
+        if (StickerMode == OverlayStickerMode.None && NumberMode == OverlayNumberMode.None && ChartMode == OverlayChartMode.None)
         {
-            ShowApmNumber = true;
+            NumberMode = OverlayNumberMode.Number;
         }
 
         if (!SupportedWindowSeconds.Contains(WindowSeconds))

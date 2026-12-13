@@ -15,7 +15,11 @@ public sealed class TrayManager : IDisposable
     private readonly ToolStripMenuItem _stickerNoneItem;
     private readonly ToolStripMenuItem _stickerEmojiItem;
     private readonly ToolStripMenuItem _stickerFlameItem;
-    private readonly ToolStripMenuItem _showApmNumberItem;
+    private readonly ToolStripMenuItem _apmMeterMenu;
+    private readonly ToolStripMenuItem _numberNoneItem;
+    private readonly ToolStripMenuItem _numberDigitsItem;
+    private readonly ToolStripMenuItem _numberBarItem;
+    private readonly ToolStripMenuItem _numberBothItem;
     private readonly ToolStripMenuItem _chartSparklineItem;
     private readonly ToolStripMenuItem _lockMenuItem;
     private readonly ToolStripMenuItem _autoHideAtEdgeItem;
@@ -49,8 +53,19 @@ public sealed class TrayManager : IDisposable
         _stickerMenu.DropDownItems.Add(_stickerEmojiItem);
         _stickerMenu.DropDownItems.Add(_stickerFlameItem);
 
-        _showApmNumberItem = new ToolStripMenuItem();
-        _showApmNumberItem.Click += (_, _) => ToggleApmNumberRequested?.Invoke(this, EventArgs.Empty);
+        _apmMeterMenu = new ToolStripMenuItem();
+        _numberNoneItem = new ToolStripMenuItem();
+        _numberNoneItem.Click += (_, _) => SelectNumberModeRequested?.Invoke(this, OverlayNumberMode.None);
+        _numberDigitsItem = new ToolStripMenuItem();
+        _numberDigitsItem.Click += (_, _) => SelectNumberModeRequested?.Invoke(this, OverlayNumberMode.Number);
+        _numberBarItem = new ToolStripMenuItem();
+        _numberBarItem.Click += (_, _) => SelectNumberModeRequested?.Invoke(this, OverlayNumberMode.ProgressBar);
+        _numberBothItem = new ToolStripMenuItem();
+        _numberBothItem.Click += (_, _) => SelectNumberModeRequested?.Invoke(this, OverlayNumberMode.NumberAndBar);
+        _apmMeterMenu.DropDownItems.Add(_numberNoneItem);
+        _apmMeterMenu.DropDownItems.Add(_numberDigitsItem);
+        _apmMeterMenu.DropDownItems.Add(_numberBarItem);
+        _apmMeterMenu.DropDownItems.Add(_numberBothItem);
 
         _chartSparklineItem = new ToolStripMenuItem();
         _chartSparklineItem.Click += (_, _) => ToggleChartModeRequested?.Invoke(this, EventArgs.Empty);
@@ -79,7 +94,7 @@ public sealed class TrayManager : IDisposable
         _contextMenu.Items.Add(_openSettingsItem);
         _contextMenu.Items.Add(new ToolStripSeparator());
         _contextMenu.Items.Add(_stickerMenu);
-        _contextMenu.Items.Add(_showApmNumberItem);
+        _contextMenu.Items.Add(_apmMeterMenu);
         _contextMenu.Items.Add(_chartSparklineItem);
         _contextMenu.Items.Add(new ToolStripSeparator());
         _contextMenu.Items.Add(_lockMenuItem);
@@ -111,7 +126,7 @@ public sealed class TrayManager : IDisposable
 
     public event EventHandler? OpenSettingsRequested;
     public event EventHandler<OverlayStickerMode>? SelectStickerModeRequested;
-    public event EventHandler? ToggleApmNumberRequested;
+    public event EventHandler<OverlayNumberMode>? SelectNumberModeRequested;
     public event EventHandler? ToggleChartModeRequested;
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ToggleAutoHideAtEdgeRequested;
@@ -135,7 +150,10 @@ public sealed class TrayManager : IDisposable
         _stickerNoneItem.Checked = settings.StickerMode == OverlayStickerMode.None;
         _stickerEmojiItem.Checked = settings.StickerMode == OverlayStickerMode.MoodEmoji;
         _stickerFlameItem.Checked = settings.StickerMode == OverlayStickerMode.Flame;
-        _showApmNumberItem.Checked = settings.ShowApmNumber;
+        _numberNoneItem.Checked = settings.NumberMode == OverlayNumberMode.None;
+        _numberDigitsItem.Checked = settings.NumberMode == OverlayNumberMode.Number;
+        _numberBarItem.Checked = settings.NumberMode == OverlayNumberMode.ProgressBar;
+        _numberBothItem.Checked = settings.NumberMode == OverlayNumberMode.NumberAndBar;
         _chartSparklineItem.Checked = settings.ChartMode == OverlayChartMode.Sparkline3h;
         _lockMenuItem.Checked = settings.IsClickThroughLocked;
         _autoHideAtEdgeItem.Checked = settings.AutoHideAtScreenEdge;
@@ -176,7 +194,11 @@ public sealed class TrayManager : IDisposable
         _stickerNoneItem.Text = strings.MenuOff;
         _stickerEmojiItem.Text = strings.MenuMoodEmoji;
         _stickerFlameItem.Text = strings.MenuDynamicFlame;
-        _showApmNumberItem.Text = strings.MenuShowApmNumber;
+        _apmMeterMenu.Text = strings.MenuApmMeter;
+        _numberNoneItem.Text = strings.MenuOff;
+        _numberDigitsItem.Text = strings.MenuNumberOnly;
+        _numberBarItem.Text = strings.MenuProgressBar;
+        _numberBothItem.Text = strings.MenuNumberAndBar;
         _chartSparklineItem.Text = strings.MenuChartSparkline;
         _lockMenuItem.Text = strings.MenuLockClickThrough;
         _autoHideAtEdgeItem.Text = strings.MenuAutoHideAtEdge;

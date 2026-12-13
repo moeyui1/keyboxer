@@ -13,6 +13,7 @@ public partial class SettingsWindow : Window
 {
     private readonly Dictionary<string, System.Windows.Controls.Button> _themeButtons = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<OverlayStickerMode, System.Windows.Controls.RadioButton> _stickerModeRadios = new();
+    private readonly Dictionary<OverlayNumberMode, System.Windows.Controls.RadioButton> _numberModeRadios = new();
     private readonly Dictionary<OverlayChartMode, System.Windows.Controls.RadioButton> _chartModeRadios = new();
     private readonly Dictionary<OverlaySizePreset, System.Windows.Controls.RadioButton> _sizeRadios = new();
     private readonly Dictionary<OverlayFontPreset, System.Windows.Controls.RadioButton> _fontRadios = new();
@@ -127,6 +128,7 @@ public partial class SettingsWindow : Window
         ApplyStaticTextLocalization(strings);
         BuildThemeButtons(strings);
         BuildStickerModeRadios(strings);
+        BuildNumberModeRadios(strings);
         BuildChartModeRadios(strings);
         BuildSizePresetRadios(strings);
         BuildFontPresetRadios(strings);
@@ -144,11 +146,12 @@ public partial class SettingsWindow : Window
         BackgroundSectionTitle.Text = strings.SectionBackgroundAndSize;
         ColorPickerButton.Content = strings.ButtonColorPicker;
         OpacityLabelText.Text = strings.LabelBackgroundOpacity;
+        EnableFrostedGlassCheckBox.Content = strings.CheckEnableFrostedGlass;
         SizeLabelText.Text = strings.LabelOverallSize;
         StickerSectionTitle.Text = strings.SectionStickerModule;
         StickerHintText.Text = strings.StickerHint;
         NumberSectionTitle.Text = strings.SectionNumberModule;
-        ShowApmNumberCheckBox.Content = strings.CheckShowApmNumber;
+        ProgressBarHintText.Text = strings.ProgressBarHint;
         ShowApmUnitCheckBox.Content = strings.CheckShowApmUnit;
         SpeedColoringCheckBox.Content = strings.CheckSpeedColoring;
         IgnoreRepeatedSameKeyCheckBox.Content = strings.CheckIgnoreRepeatedKey;
@@ -327,6 +330,38 @@ public partial class SettingsWindow : Window
             radioButton.Checked += StickerModeRadio_Checked;
             _stickerModeRadios[option.Mode] = radioButton;
             StickerModeGrid.Children.Add(radioButton);
+        }
+    }
+
+    private void BuildNumberModeRadios(LocalizedStrings strings)
+    {
+        NumberModeGrid.Children.Clear();
+        _numberModeRadios.Clear();
+        var radioStyle = (Style)FindResource("SegmentRadioStyle");
+
+        (OverlayNumberMode Mode, string Label)[] options =
+        [
+            (OverlayNumberMode.None, strings.NumberModeOff),
+            (OverlayNumberMode.Number, strings.NumberModeDigits),
+            (OverlayNumberMode.ProgressBar, strings.NumberModeProgressBar),
+            (OverlayNumberMode.NumberAndBar, strings.NumberModeBoth)
+        ];
+
+        foreach (var option in options)
+        {
+            var radioButton = new System.Windows.Controls.RadioButton
+            {
+                Content = option.Label,
+                GroupName = "OverlayNumberModeGroup",
+                Tag = option.Mode,
+                Style = radioStyle,
+                Margin = new Thickness(2.5, 0, 2.5, 0),
+                Padding = new Thickness(6, 6, 6, 6)
+            };
+
+            radioButton.Checked += NumberModeRadio_Checked;
+            _numberModeRadios[option.Mode] = radioButton;
+            NumberModeGrid.Children.Add(radioButton);
         }
     }
 
@@ -514,10 +549,16 @@ public partial class SettingsWindow : Window
             var opacityPercent = (int)Math.Round(settings.BackgroundOpacity * 100.0);
             OpacitySlider.Value = opacityPercent;
             OpacityPercentText.Text = $"{opacityPercent}%";
+            EnableFrostedGlassCheckBox.IsChecked = settings.EnableFrostedGlass;
 
             if (_stickerModeRadios.TryGetValue(settings.StickerMode, out var stickerRadio))
             {
                 stickerRadio.IsChecked = true;
+            }
+
+            if (_numberModeRadios.TryGetValue(settings.NumberMode, out var numberRadio))
+            {
+                numberRadio.IsChecked = true;
             }
 
             if (_chartModeRadios.TryGetValue(settings.ChartMode, out var chartRadio))
@@ -545,7 +586,6 @@ public partial class SettingsWindow : Window
                 windowRadio.IsChecked = true;
             }
 
-            ShowApmNumberCheckBox.IsChecked = settings.ShowApmNumber;
             ShowApmUnitCheckBox.IsChecked = settings.ShowApmUnit;
             ShowApmUnitCheckBox.IsEnabled = settings.ShowApmNumber;
             SpeedColoringCheckBox.IsChecked = settings.EnableSpeedColoring;
@@ -740,6 +780,17 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void EnableFrostedGlassCheckBox_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        _workingSettings.EnableFrostedGlass = EnableFrostedGlassCheckBox.IsChecked == true;
+        NotifySettingsChanged(persist: true);
+    }
+
     private void StickerModeRadio_Checked(object sender, RoutedEventArgs args)
     {
         if (_isSyncingUi)
@@ -750,6 +801,22 @@ public partial class SettingsWindow : Window
         if (sender is System.Windows.Controls.RadioButton { Tag: OverlayStickerMode mode })
         {
             _workingSettings.StickerMode = mode;
+            _workingSettings.Normalize();
+            SyncControlsFromSettings(_workingSettings);
+            NotifySettingsChanged(persist: true);
+        }
+    }
+
+    private void NumberModeRadio_Checked(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        if (sender is System.Windows.Controls.RadioButton { Tag: OverlayNumberMode mode })
+        {
+            _workingSettings.NumberMode = mode;
             _workingSettings.Normalize();
             SyncControlsFromSettings(_workingSettings);
             NotifySettingsChanged(persist: true);
@@ -784,19 +851,6 @@ public partial class SettingsWindow : Window
             _workingSettings.WindowSeconds = seconds;
             NotifySettingsChanged(persist: true);
         }
-    }
-
-    private void ShowApmNumberCheckBox_Changed(object sender, RoutedEventArgs args)
-    {
-        if (_isSyncingUi)
-        {
-            return;
-        }
-
-        _workingSettings.ShowApmNumber = ShowApmNumberCheckBox.IsChecked == true;
-        _workingSettings.Normalize();
-        SyncControlsFromSettings(_workingSettings);
-        NotifySettingsChanged(persist: true);
     }
 
     private void ShowApmUnitCheckBox_Changed(object sender, RoutedEventArgs args)
@@ -920,10 +974,11 @@ public partial class SettingsWindow : Window
         _workingSettings.ThemeId = defaultSettings.ThemeId;
         _workingSettings.BackgroundColorHex = defaultSettings.BackgroundColorHex;
         _workingSettings.BackgroundOpacity = defaultSettings.BackgroundOpacity;
+        _workingSettings.EnableFrostedGlass = defaultSettings.EnableFrostedGlass;
         _workingSettings.SizePreset = defaultSettings.SizePreset;
         _workingSettings.FontPreset = defaultSettings.FontPreset;
         _workingSettings.StickerMode = defaultSettings.StickerMode;
-        _workingSettings.ShowApmNumber = defaultSettings.ShowApmNumber;
+        _workingSettings.NumberMode = defaultSettings.NumberMode;
         _workingSettings.ShowApmUnit = defaultSettings.ShowApmUnit;
         _workingSettings.ChartMode = defaultSettings.ChartMode;
         _workingSettings.WindowSeconds = defaultSettings.WindowSeconds;

@@ -22,7 +22,9 @@
 
 ## Highlights
 
-- **3-Part Modular Layout** — Independently configure **1. Sticker** (`Off / Animated Mood Emoji / Dynamic Flame`), **2. APM Number** (show/hide digits, `"APM"` unit, speed colors, sliding window, repeat filtering), and **3. Chart** (`Off / 3h Peak Sparkline`). Mix and match freely — even run a standalone burning flame or emoji pill.
+- **3-Part Modular Layout** — Independently configure **1. Sticker** (`Off / Animated Mood Emoji / Dynamic Flame`), **2. APM Meter** (`Off / Crisp Digits / Dynamic 0–400 Progress Bar / Number + Bar`, `"APM"` unit, speed colors, sliding window, repeat filtering), and **3. Chart** (`Off / 3h Peak Sparkline`). Mix and match freely — even run a standalone burning flame or overdrive turbo bar.
+- **Dynamic 0–400 Progress Bar & Overdrive Overflow** — Replaces or accompanies APM digits with an animated color-shifting progress bar (5 speed tiers + scrolling energy shimmer); pushing past **`400 APM`** pins the gauge at full with a pulsing pressure bulge, outer energy halo, micro-tremble, and bursting sparks overflowing off the right end.
+- **Real Windows 11 Frosted Glass (Acrylic)** — Hardware-composited DWM Acrylic blur-behind with native rounded corners that dynamically tints to your chosen background color & opacity (`0.55 ms/move` during 60fps spring glides), automatically pausing during edge-collapse and transparent theme.
 - **Dynamic Flame Sticker** — Smolders as a glowing ember with a delicate rising wisp of smoke when idle (`0 APM`), then ignites the moment you type and grows upward continuously into a blazing, spark-throwing white-hot inferno (`0.75x → 2.05x` phase-smooth playback).
 - **30fps Animated Mood Emojis** — Embedded [Google Noto Animated Emojis](https://googlefonts.github.io/noto-emoji-animation/) (`CC BY 4.0`) that escalate from sleepy idle (`😴`) to raging fury (`🤬`) with stage pop transitions and anger tremble.
 - **Zero-Keylogging Raw Input Capture** — Listens passively via Win32 Raw Input (`RIDEV_INPUTSINK`). Only counts physical key-press timestamps; typed characters are never stored, logged, or displayed.

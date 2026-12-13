@@ -62,7 +62,7 @@ public partial class App : System.Windows.Application
         _overlayWindow = new OverlayWindow(_settings);
         _overlayWindow.OpenSettingsRequested += (_, _) => OpenSettingsWindow();
         _overlayWindow.SelectStickerModeRequested += (_, mode) => SelectStickerMode(mode);
-        _overlayWindow.ToggleApmNumberRequested += (_, _) => ToggleApmNumber();
+        _overlayWindow.SelectNumberModeRequested += (_, mode) => SelectNumberMode(mode);
         _overlayWindow.ToggleChartModeRequested += (_, _) => ToggleChartMode();
         _overlayWindow.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
         _overlayWindow.ToggleAutoHideAtEdgeRequested += (_, _) => ToggleAutoHideAtEdge();
@@ -83,7 +83,7 @@ public partial class App : System.Windows.Application
         _trayManager = new TrayManager();
         _trayManager.OpenSettingsRequested += (_, _) => OpenSettingsWindow();
         _trayManager.SelectStickerModeRequested += (_, mode) => SelectStickerMode(mode);
-        _trayManager.ToggleApmNumberRequested += (_, _) => ToggleApmNumber();
+        _trayManager.SelectNumberModeRequested += (_, mode) => SelectNumberMode(mode);
         _trayManager.ToggleChartModeRequested += (_, _) => ToggleChartMode();
         _trayManager.ToggleClickThroughRequested += (_, _) => ToggleClickThroughLocked();
         _trayManager.ToggleAutoHideAtEdgeRequested += (_, _) => ToggleAutoHideAtEdge();
@@ -373,9 +373,9 @@ public partial class App : System.Windows.Application
         _settingsStore.Save(_settings);
     }
 
-    private void ToggleApmNumber()
+    private void SelectNumberMode(OverlayNumberMode mode)
     {
-        _settings.ShowApmNumber = !_settings.ShowApmNumber;
+        _settings.NumberMode = mode;
         _settings.Normalize();
         _overlayWindow?.ApplySettings(_settings);
         _trayManager?.UpdateState(_settings);

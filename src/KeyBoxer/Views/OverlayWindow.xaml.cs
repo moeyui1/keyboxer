@@ -83,6 +83,7 @@ public partial class OverlayWindow : Window
     private bool _isPositionInitialized;
     private bool _isHiddenForFullscreen;
     private bool _isSettingsPreviewActive;
+    private bool _isDwmFrostedGlassApplied;
     private CaretFollowPhase _caretFollowPhase = CaretFollowPhase.AtHome;
     private TimeSpan _lastCaretActivityTime = TimeSpan.MinValue;
     private TimeSpan? _caretLostSince;
@@ -140,7 +141,7 @@ public partial class OverlayWindow : Window
 
     public event EventHandler? OpenSettingsRequested;
     public event EventHandler<OverlayStickerMode>? SelectStickerModeRequested;
-    public event EventHandler? ToggleApmNumberRequested;
+    public event EventHandler<OverlayNumberMode>? SelectNumberModeRequested;
     public event EventHandler? ToggleChartModeRequested;
     public event EventHandler? ToggleClickThroughRequested;
     public event EventHandler? ToggleAutoHideAtEdgeRequested;
@@ -161,10 +162,11 @@ public partial class OverlayWindow : Window
             && (!string.Equals(previousSettings.ThemeId, _currentSettings.ThemeId, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(previousSettings.BackgroundColorHex, _currentSettings.BackgroundColorHex, StringComparison.OrdinalIgnoreCase)
                 || Math.Abs(previousSettings.BackgroundOpacity - _currentSettings.BackgroundOpacity) > 0.001
+                || previousSettings.EnableFrostedGlass != _currentSettings.EnableFrostedGlass
                 || previousSettings.SizePreset != _currentSettings.SizePreset
                 || previousSettings.FontPreset != _currentSettings.FontPreset
                 || previousSettings.StickerMode != _currentSettings.StickerMode
-                || previousSettings.ShowApmNumber != _currentSettings.ShowApmNumber
+                || previousSettings.NumberMode != _currentSettings.NumberMode
                 || previousSettings.ShowApmUnit != _currentSettings.ShowApmUnit
                 || previousSettings.ChartMode != _currentSettings.ChartMode
                 || previousSettings.EnableSpeedColoring != _currentSettings.EnableSpeedColoring);
@@ -177,30 +179,19 @@ public partial class OverlayWindow : Window
 
         var backgroundRgb = AppSettings.ParseRgbHexOrFallback(_currentSettings.BackgroundColorHex, (20, 22, 27));
         var backgroundAlpha = (byte)Math.Round(Math.Clamp(_currentSettings.BackgroundOpacity, 0.0, 1.0) * 255.0);
-        if (backgroundAlpha == 0 && !_currentSettings.IsClickThroughLocked)
-        {
-            backgroundAlpha = 1;
-        }
-
-        var backgroundBrush = new SolidColorBrush(
-            System.Windows.Media.Color.FromArgb(backgroundAlpha, backgroundRgb.Red, backgroundRgb.Green, backgroundRgb.Blue));
-        backgroundBrush.Freeze();
-        CapsuleBorder.Background = backgroundBrush;
+        var usesFrostedLayout = _currentSettings.EnableFrostedGlass && _currentSettings.BackgroundOpacity > 0.02;
+        OverlayClipHost.Margin = usesFrostedLayout ? new Thickness(0) : new Thickness(4);
 
         var borderRgb = AppSettings.ParseRgbHexOrFallback(_currentTheme.BorderHex, (255, 255, 255));
         var borderAlpha = (byte)Math.Round(Math.Clamp(_currentTheme.BorderOpacity, 0.0, 1.0) * 255.0);
-        var borderBrush = new SolidColorBrush(
-            System.Windows.Media.Color.FromArgb(borderAlpha, borderRgb.Red, borderRgb.Green, borderRgb.Blue));
-        borderBrush.Freeze();
-        CapsuleBorder.BorderBrush = borderBrush;
-        CapsuleBorder.BorderThickness = new Thickness(_currentTheme.BorderThickness);
+
+        ApplyCapsuleSurfaceStyling(backgroundRgb, backgroundAlpha, borderRgb, borderAlpha, useFrostedSurface: ShouldUseDwmFrostedGlassNow());
 
         CapsuleBorder.Padding = new Thickness(
             _currentSizeMetrics.HorizontalPadding,
             _currentSizeMetrics.VerticalPadding,
             _currentSizeMetrics.HorizontalPadding,
             _currentSizeMetrics.VerticalPadding);
-        CapsuleBorder.CornerRadius = new CornerRadius(_currentSizeMetrics.CornerRadius);
         CapsuleBorder.MinWidth = _currentSizeMetrics.MinWidth;
         CapsuleBorder.Cursor = _currentSettings.IsClickThroughLocked
             ? System.Windows.Input.Cursors.Arrow
@@ -232,6 +223,21 @@ public partial class OverlayWindow : Window
         var hasSticker = _currentSettings.StickerMode != OverlayStickerMode.None;
         var hasChart = _currentSettings.ChartMode != OverlayChartMode.None;
         var hasNumber = _currentSettings.ShowApmNumber;
+        var hasProgressBar = _currentSettings.NumberMode is OverlayNumberMode.ProgressBar or OverlayNumberMode.NumberAndBar;
+        var hasMiddleModule = hasNumber || hasProgressBar;
+
+        var isLightSurface = ApmColorResolver.IsLightSurface(_currentSettings, _currentTheme);
+        ApmProgressBar.Visibility = hasProgressBar ? Visibility.Visible : Visibility.Collapsed;
+        ApmProgressBar.Margin = new Thickness(
+            hasNumber ? (_currentSizeMetrics.Preset == OverlaySizePreset.Small ? 4.0 : 6.0) : 0.0,
+            0.0,
+            0.0,
+            0.0);
+        ApmProgressBar.ConfigureMetrics(
+            _currentSizeMetrics.Preset,
+            isLightSurface,
+            _currentSettings.EnableSpeedColoring,
+            usesTextOutline);
 
         var stickerDisplaySize = _currentSettings.StickerMode == OverlayStickerMode.Flame
             ? Math.Round(_currentSizeMetrics.EmojiFontSize * 1.15)
@@ -242,7 +248,7 @@ public partial class OverlayWindow : Window
         StickerImage.Margin = new Thickness(
             0.0,
             0.0,
-            hasNumber ? (_currentSizeMetrics.Preset == OverlaySizePreset.Small ? 4.5 : (_currentSizeMetrics.Preset == OverlaySizePreset.Large ? 7.5 : 6.0)) : 0.0,
+            hasMiddleModule ? (_currentSizeMetrics.Preset == OverlaySizePreset.Small ? 4.5 : (_currentSizeMetrics.Preset == OverlaySizePreset.Large ? 7.5 : 6.0)) : 0.0,
             0.0);
 
         StickerScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
@@ -273,7 +279,7 @@ public partial class OverlayWindow : Window
         }
 
         StandardChartPanel.Visibility = hasChart ? Visibility.Visible : Visibility.Collapsed;
-        ChartDivider.Visibility = hasChart && (hasSticker || hasNumber)
+        ChartDivider.Visibility = hasChart && (hasSticker || hasMiddleModule)
             ? Visibility.Visible
             : Visibility.Collapsed;
         PeakLabelTextBlock.FontSize = _currentSizeMetrics.PeakFontSize;
@@ -323,7 +329,10 @@ public partial class OverlayWindow : Window
         StickerNoneMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.None;
         StickerEmojiMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.MoodEmoji;
         StickerFlameMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.Flame;
-        ShowApmNumberMenuItem.IsChecked = _currentSettings.ShowApmNumber;
+        NumberModeNoneMenuItem.IsChecked = _currentSettings.NumberMode == OverlayNumberMode.None;
+        NumberModeDigitsMenuItem.IsChecked = _currentSettings.NumberMode == OverlayNumberMode.Number;
+        NumberModeBarMenuItem.IsChecked = _currentSettings.NumberMode == OverlayNumberMode.ProgressBar;
+        NumberModeBothMenuItem.IsChecked = _currentSettings.NumberMode == OverlayNumberMode.NumberAndBar;
         ChartSparklineMenuItem.IsChecked = hasChart;
         LockMenuItem.IsChecked = _currentSettings.IsClickThroughLocked;
         AutoHideAtEdgeMenuItem.IsChecked = _currentSettings.AutoHideAtScreenEdge;
@@ -336,9 +345,15 @@ public partial class OverlayWindow : Window
         var displayedApm = Math.Max(0, _lastDisplayedApm);
         ApplyDynamicForeground(displayedApm);
         UpdateStickerForSettingsOrApm(displayedApm, _apmCalculator.DisplayedApm, animateTransition: false);
+        if (hasProgressBar)
+        {
+            ApmProgressBar.UpdateState(_apmCalculator.DisplayedApm, deltaSeconds: 0.0);
+        }
+
         RenderPeakSparkline(DateTimeOffset.UtcNow);
 
         ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
+        SyncFrostedGlassBackdrop();
         UpdateRefreshTimerSchedule(displayedApm, _apmCalculator.RawApm);
         UpdateFullscreenVisibility();
 
@@ -409,7 +424,11 @@ public partial class OverlayWindow : Window
         StickerNoneMenuItem.Header = strings.MenuOff;
         StickerEmojiMenuItem.Header = strings.MenuMoodEmoji;
         StickerFlameMenuItem.Header = strings.MenuDynamicFlame;
-        ShowApmNumberMenuItem.Header = strings.MenuShowApmNumber;
+        ApmMeterMenuHeader.Header = strings.MenuApmMeter;
+        NumberModeNoneMenuItem.Header = strings.MenuOff;
+        NumberModeDigitsMenuItem.Header = strings.MenuNumberOnly;
+        NumberModeBarMenuItem.Header = strings.MenuProgressBar;
+        NumberModeBothMenuItem.Header = strings.MenuNumberAndBar;
         ChartSparklineMenuItem.Header = strings.MenuChartSparkline;
         LockMenuItem.Header = strings.MenuLockClickThrough;
         AutoHideAtEdgeMenuItem.Header = strings.MenuAutoHideAtEdge;
@@ -477,6 +496,7 @@ public partial class OverlayWindow : Window
             }
 
             NativeMethods.SetWindowLongPtr(_windowHandle, NativeMethods.GwlExStyle, updatedStyle);
+            SyncFrostedGlassBackdrop();
 
             if (HwndSource.FromHwnd(_windowHandle) is HwndSource hwndSource)
             {
@@ -653,6 +673,11 @@ public partial class OverlayWindow : Window
         else if (_currentSettings.StickerMode == OverlayStickerMode.Flame)
         {
             UpdateFlameAnimation(smoothApm, deltaSeconds, elapsed.TotalSeconds);
+        }
+
+        if (_currentSettings.NumberMode is OverlayNumberMode.ProgressBar or OverlayNumberMode.NumberAndBar)
+        {
+            ApmProgressBar.UpdateState(smoothApm, deltaSeconds);
         }
 
         var peakChanged = _peakHistory.RecordApm(displayedApm, nowUtc);
@@ -1097,6 +1122,7 @@ public partial class OverlayWindow : Window
         {
             _isHiddenForFullscreen = true;
             StopSpringGlide();
+            SyncFrostedGlassBackdrop();
             _caretTracker?.SetTrackingActive(false);
             if (_refreshTimer.IsEnabled)
             {
@@ -1129,6 +1155,7 @@ public partial class OverlayWindow : Window
         }
 
         Visibility = Visibility.Visible;
+        SyncFrostedGlassBackdrop();
         AssertTopMost();
         if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive)
         {
@@ -1742,6 +1769,7 @@ public partial class OverlayWindow : Window
         var generation = ++_edgeAnimationGeneration;
         _isEdgeCollapsed = true;
         _collapsedVisualEdge = edge;
+        SyncFrostedGlassBackdrop();
         ConfigureEdgeHandleForEdge(edge);
         ResetEdgeHandleHoverVisual(animate: false);
 
@@ -1884,6 +1912,7 @@ public partial class OverlayWindow : Window
             EdgeHandleSlideTransform.Y = 0.0;
             EdgeExpandHandle.Opacity = 0.0;
             EdgeExpandHandle.Visibility = Visibility.Collapsed;
+            SyncFrostedGlassBackdrop();
             return;
         }
 
@@ -1916,6 +1945,7 @@ public partial class OverlayWindow : Window
             CapsuleSlideTransform.X = 0.0;
             CapsuleSlideTransform.Y = 0.0;
             CapsuleBorder.Opacity = 1.0;
+            SyncFrostedGlassBackdrop();
         };
 
         CapsuleSlideTransform.BeginAnimation(TranslateTransform.XProperty, capsuleSlideX);
@@ -2318,9 +2348,165 @@ public partial class OverlayWindow : Window
         SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.Flame);
     }
 
-    private void ToggleApmNumberMenuItem_Click(object sender, RoutedEventArgs args)
+    private bool ShouldUseDwmFrostedGlassNow()
     {
-        ToggleApmNumberRequested?.Invoke(this, EventArgs.Empty);
+        return _windowHandle != IntPtr.Zero
+            && _currentSettings.EnableFrostedGlass
+            && _currentSettings.BackgroundOpacity > 0.02
+            && !_isEdgeCollapsed
+            && !_isHiddenForFullscreen;
+    }
+
+    private void ApplyCapsuleSurfaceStyling(
+        (byte Red, byte Green, byte Blue) backgroundRgb,
+        byte backgroundAlpha,
+        (byte Red, byte Green, byte Blue) borderRgb,
+        byte borderAlpha,
+        bool useFrostedSurface)
+    {
+        if (useFrostedSurface)
+        {
+            var hitTestBrush = new SolidColorBrush(
+                System.Windows.Media.Color.FromArgb(1, backgroundRgb.Red, backgroundRgb.Green, backgroundRgb.Blue));
+            hitTestBrush.Freeze();
+            CapsuleBorder.Background = hitTestBrush;
+
+            var isLight = ApmColorResolver.IsLightSurface(_currentSettings, _currentTheme);
+            var topRim = isLight
+                ? System.Windows.Media.Color.FromArgb(150, 255, 255, 255)
+                : System.Windows.Media.Color.FromArgb(88, 255, 255, 255);
+            var bottomRim = System.Windows.Media.Color.FromArgb(
+                (byte)Math.Max((int)borderAlpha, isLight ? 54 : 38),
+                borderRgb.Red,
+                borderRgb.Green,
+                borderRgb.Blue);
+            var glassRimBrush = new System.Windows.Media.LinearGradientBrush(topRim, bottomRim, 90.0);
+            glassRimBrush.Freeze();
+            CapsuleBorder.BorderBrush = glassRimBrush;
+            CapsuleBorder.BorderThickness = new Thickness(Math.Max(1.0, _currentTheme.BorderThickness));
+            CapsuleBorder.CornerRadius = new CornerRadius(8.0);
+            return;
+        }
+
+        var resolvedAlpha = backgroundAlpha;
+        if (resolvedAlpha == 0 && !_currentSettings.IsClickThroughLocked)
+        {
+            resolvedAlpha = 1;
+        }
+
+        var backgroundBrush = new SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(resolvedAlpha, backgroundRgb.Red, backgroundRgb.Green, backgroundRgb.Blue));
+        backgroundBrush.Freeze();
+        CapsuleBorder.Background = backgroundBrush;
+
+        var borderBrush = new SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(borderAlpha, borderRgb.Red, borderRgb.Green, borderRgb.Blue));
+        borderBrush.Freeze();
+        CapsuleBorder.BorderBrush = borderBrush;
+        CapsuleBorder.BorderThickness = new Thickness(_currentTheme.BorderThickness);
+        CapsuleBorder.CornerRadius = new CornerRadius(_currentSizeMetrics.CornerRadius);
+    }
+
+    private void SyncFrostedGlassBackdrop()
+    {
+        if (_windowHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var shouldEnable = ShouldUseDwmFrostedGlassNow();
+        var backgroundRgb = AppSettings.ParseRgbHexOrFallback(_currentSettings.BackgroundColorHex, (20, 22, 27));
+        var backgroundAlpha = (byte)Math.Round(Math.Clamp(_currentSettings.BackgroundOpacity, 0.0, 1.0) * 255.0);
+        var borderRgb = AppSettings.ParseRgbHexOrFallback(_currentTheme.BorderHex, (255, 255, 255));
+        var borderAlpha = (byte)Math.Round(Math.Clamp(_currentTheme.BorderOpacity, 0.0, 1.0) * 255.0);
+
+        if (shouldEnable)
+        {
+            var acrylicAlpha = (byte)Math.Clamp(Math.Round(_currentSettings.BackgroundOpacity * 0.72 * 255.0), 28, 210);
+            var abgr = ((uint)acrylicAlpha << 24)
+                | ((uint)backgroundRgb.Blue << 16)
+                | ((uint)backgroundRgb.Green << 8)
+                | backgroundRgb.Red;
+
+            var applied = TrySetDwmAcrylicBackdrop(_windowHandle, enable: true, abgrTint: abgr);
+            _isDwmFrostedGlassApplied = applied;
+            ApplyCapsuleSurfaceStyling(backgroundRgb, backgroundAlpha, borderRgb, borderAlpha, useFrostedSurface: applied);
+        }
+        else
+        {
+            if (_isDwmFrostedGlassApplied)
+            {
+                TrySetDwmAcrylicBackdrop(_windowHandle, enable: false, abgrTint: 0);
+                _isDwmFrostedGlassApplied = false;
+            }
+
+            ApplyCapsuleSurfaceStyling(backgroundRgb, backgroundAlpha, borderRgb, borderAlpha, useFrostedSurface: false);
+        }
+    }
+
+    private static bool TrySetDwmAcrylicBackdrop(IntPtr windowHandle, bool enable, uint abgrTint)
+    {
+        try
+        {
+            var cornerPreference = enable ? NativeMethods.DwmwcpRound : NativeMethods.DwmwcpDefault;
+            _ = NativeMethods.DwmSetWindowAttribute(
+                windowHandle,
+                NativeMethods.DwmwaWindowCornerPreference,
+                ref cornerPreference,
+                sizeof(int));
+
+            var policy = new NativeMethods.AccentPolicy
+            {
+                AccentState = enable ? NativeMethods.AccentEnableAcrylicBlurBehind : NativeMethods.AccentDisabled,
+                AccentFlags = enable ? 2 : 0,
+                GradientColor = enable ? unchecked((int)abgrTint) : 0,
+                AnimationId = 0
+            };
+
+            var policySize = Marshal.SizeOf<NativeMethods.AccentPolicy>();
+            var policyPointer = Marshal.AllocHGlobal(policySize);
+            try
+            {
+                Marshal.StructureToPtr(policy, policyPointer, fDeleteOld: false);
+                var data = new NativeMethods.WindowCompositionAttributeData
+                {
+                    Attribute = NativeMethods.WcaAccentPolicy,
+                    Data = policyPointer,
+                    SizeOfData = policySize
+                };
+
+                var result = NativeMethods.SetWindowCompositionAttribute(windowHandle, ref data);
+                return result != 0;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(policyPointer);
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void NumberModeNoneMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        SelectNumberModeRequested?.Invoke(this, OverlayNumberMode.None);
+    }
+
+    private void NumberModeDigitsMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        SelectNumberModeRequested?.Invoke(this, OverlayNumberMode.Number);
+    }
+
+    private void NumberModeBarMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        SelectNumberModeRequested?.Invoke(this, OverlayNumberMode.ProgressBar);
+    }
+
+    private void NumberModeBothMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        SelectNumberModeRequested?.Invoke(this, OverlayNumberMode.NumberAndBar);
     }
 
     private void ToggleChartModeMenuItem_Click(object sender, RoutedEventArgs args)

@@ -284,6 +284,13 @@
                                    FontFamily="/KeyBoxer;component/Assets/Fonts/#JetBrains Mono, Consolas, Segoe UI" />
                     </Grid>
 
+                    <CheckBox x:Name="EnableFrostedGlassCheckBox"
+                              Content="开启毛玻璃模糊材质（Acrylic）"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,10"
+                              Checked="EnableFrostedGlassCheckBox_Changed"
+                              Unchecked="EnableFrostedGlassCheckBox_Changed" />
+
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="74" />
@@ -313,20 +320,21 @@
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock x:Name="NumberSectionTitle" Text="2. APM 数字模块" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="NumberSectionTitle" Text="2. APM 显示模块（数字 / 动感进度条）" Style="{StaticResource SectionTitleStyle}" />
 
-                    <UniformGrid Columns="2" Margin="0,0,0,7">
-                        <CheckBox x:Name="ShowApmNumberCheckBox"
-                                  Content="显示 APM 数字"
-                                  Foreground="#E2E8F0"
-                                  Checked="ShowApmNumberCheckBox_Changed"
-                                  Unchecked="ShowApmNumberCheckBox_Changed" />
-                        <CheckBox x:Name="ShowApmUnitCheckBox"
-                                  Content="显示 “APM” 单位"
-                                  Foreground="#E2E8F0"
-                                  Checked="ShowApmUnitCheckBox_Changed"
-                                  Unchecked="ShowApmUnitCheckBox_Changed" />
-                    </UniformGrid>
+                    <UniformGrid x:Name="NumberModeGrid" Columns="4" Margin="0,0,0,7" />
+                    <TextBlock x:Name="ProgressBarHintText"
+                               Text="进度条上限 400 APM 自动变色，超出 400 触发满格过载溢出特效"
+                               FontSize="11"
+                               Foreground="#94A3B8"
+                               Margin="3,0,0,8" />
+
+                    <CheckBox x:Name="ShowApmUnitCheckBox"
+                              Content="显示 “APM” 单位"
+                              Foreground="#E2E8F0"
+                              Margin="0,0,0,7"
+                              Checked="ShowApmUnitCheckBox_Changed"
+                              Unchecked="ShowApmUnitCheckBox_Changed" />
 
                     <CheckBox x:Name="SpeedColoringCheckBox"
                               Content="按 APM 阈值自动变色（80 / 160 / 240+）"

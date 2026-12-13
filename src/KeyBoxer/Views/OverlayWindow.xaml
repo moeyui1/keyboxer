@@ -58,10 +58,24 @@
                                   IsCheckable="True"
                                   Click="StickerFlameMenuItem_Click" />
                     </MenuItem>
-                    <MenuItem x:Name="ShowApmNumberMenuItem"
-                              Header="显示 APM 数字"
-                              IsCheckable="True"
-                              Click="ToggleApmNumberMenuItem_Click" />
+                    <MenuItem x:Name="ApmMeterMenuHeader" Header="APM 显示样式">
+                        <MenuItem x:Name="NumberModeNoneMenuItem"
+                                  Header="关闭"
+                                  IsCheckable="True"
+                                  Click="NumberModeNoneMenuItem_Click" />
+                        <MenuItem x:Name="NumberModeDigitsMenuItem"
+                                  Header="数字"
+                                  IsCheckable="True"
+                                  Click="NumberModeDigitsMenuItem_Click" />
+                        <MenuItem x:Name="NumberModeBarMenuItem"
+                                  Header="动感进度条（0–400 溢出）"
+                                  IsCheckable="True"
+                                  Click="NumberModeBarMenuItem_Click" />
+                        <MenuItem x:Name="NumberModeBothMenuItem"
+                                  Header="数字 + 动感进度条"
+                                  IsCheckable="True"
+                                  Click="NumberModeBothMenuItem_Click" />
+                    </MenuItem>
                     <MenuItem x:Name="ChartSparklineMenuItem"
                               Header="统计图：3h 峰值折线图"
                               IsCheckable="True"
@@ -140,6 +154,10 @@
                                             Margin="3.5,0,0,2"
                                             VerticalAlignment="Bottom" />
                     </StackPanel>
+
+                    <views:DynamicApmProgressBar x:Name="ApmProgressBar"
+                                                 VerticalAlignment="Center"
+                                                 Visibility="Collapsed" />
 
                     <StackPanel x:Name="StandardChartPanel"
                                 Orientation="Horizontal"

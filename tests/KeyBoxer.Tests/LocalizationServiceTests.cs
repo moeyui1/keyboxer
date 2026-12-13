@@ -42,6 +42,8 @@ public sealed class LocalizationServiceTests
         Assert.NotEqual(zh.CheckAutoHideAtEdge, en.CheckAutoHideAtEdge);
         Assert.NotEqual(zh.MenuFollowTypingCaret, en.MenuFollowTypingCaret);
         Assert.NotEqual(zh.CheckFollowTypingCaret, en.CheckFollowTypingCaret);
+        Assert.NotEqual(zh.CheckEnableFrostedGlass, en.CheckEnableFrostedGlass);
+        Assert.NotEqual(zh.NumberModeProgressBar, en.NumberModeProgressBar);
         Assert.NotEqual(zh.EdgeHandleTooltip, en.EdgeHandleTooltip);
         Assert.Contains("{0}", zh.MenuUpdateAvailableFormat);
         Assert.Contains("{0}", en.MenuUpdateAvailableFormat);

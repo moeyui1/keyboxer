@@ -36,6 +36,12 @@ internal static class NativeMethods
     internal const uint MonitorDefaultToNearest = 0x00000002;
     internal const int DwmwaExtendedFrameBounds = 9;
     internal const int DwmwaCloaked = 14;
+    internal const int DwmwaWindowCornerPreference = 33;
+    internal const int DwmwcpDefault = 0;
+    internal const int DwmwcpRound = 2;
+    internal const int WcaAccentPolicy = 19;
+    internal const int AccentDisabled = 0;
+    internal const int AccentEnableAcrylicBlurBehind = 4;
 
     internal const uint EventSystemForeground = 0x0003;
     internal const uint EventObjectFocus = 0x8005;
@@ -236,6 +242,23 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetMonitorInfo(IntPtr monitorHandle, ref MonitorInfo monitorInfo);
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct AccentPolicy
+    {
+        public int AccentState;
+        public int AccentFlags;
+        public int GradientColor;
+        public int AnimationId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct WindowCompositionAttributeData
+    {
+        public int Attribute;
+        public IntPtr Data;
+        public int SizeOfData;
+    }
+
     [DllImport("dwmapi.dll")]
     internal static extern int DwmGetWindowAttribute(
         IntPtr windowHandle,
@@ -249,6 +272,18 @@ internal static class NativeMethods
         int attribute,
         out int value,
         int size);
+
+    [DllImport("dwmapi.dll")]
+    internal static extern int DwmSetWindowAttribute(
+        IntPtr windowHandle,
+        int attribute,
+        ref int value,
+        int size);
+
+    [DllImport("user32.dll")]
+    internal static extern int SetWindowCompositionAttribute(
+        IntPtr windowHandle,
+        ref WindowCompositionAttributeData data);
 
     [DllImport("shell32.dll")]
     internal static extern int SHQueryUserNotificationState(out int state);

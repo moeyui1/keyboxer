@@ -62,6 +62,11 @@ public static class ApmColorResolver
         return foregroundLuminance < 110.0;
     }
 
+    public static bool IsLightSurface(AppSettings settings, ThemePreset theme)
+    {
+        return IsLightSurface(settings.BackgroundColorHex, settings.BackgroundOpacity, theme.ForegroundHex);
+    }
+
     private static double ComputeLuminance(byte red, byte green, byte blue)
     {
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
