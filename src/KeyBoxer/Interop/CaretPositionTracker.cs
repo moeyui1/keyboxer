@@ -18,9 +18,10 @@ internal sealed class CaretPositionTracker : IDisposable
 {
     private static readonly uint CurrentProcessId = unchecked((uint)Environment.ProcessId);
     private static readonly TimeSpan MinimumProbeInterval = TimeSpan.FromMilliseconds(90);
+    private static readonly TimeSpan ActiveCaretVerifyInterval = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan MinimumUiaProbeInterval = TimeSpan.FromMilliseconds(320);
     private static readonly TimeSpan ActiveTypingWindow = TimeSpan.FromMilliseconds(2000);
-    private static readonly TimeSpan BlinkHoldWindow = TimeSpan.FromMilliseconds(1600);
+    private static readonly TimeSpan BlinkHoldWindow = TimeSpan.FromMilliseconds(1200);
     private static readonly Guid AccessibleInterfaceId = typeof(IAccessible).GUID;
 
     private readonly Action<CaretPixelRect?> _onCaretMeasured;
@@ -28,9 +29,11 @@ internal sealed class CaretPositionTracker : IDisposable
     private readonly StringBuilder _classNameBuffer = new(64);
     private readonly Thread _workerThread;
     private readonly NativeMethods.WinEventDelegate _caretLocationCallback;
+    private readonly NativeMethods.WinEventDelegate _caretHideCallback;
     private readonly NativeMethods.WinEventDelegate _focusChangedCallback;
 
     private IntPtr _caretEventHook;
+    private IntPtr _caretHideEventHook;
     private IntPtr _focusEventHook;
     private volatile bool _isDisposed;
     private volatile bool _isTrackingActive;
@@ -45,6 +48,7 @@ internal sealed class CaretPositionTracker : IDisposable
     {
         _onCaretMeasured = onCaretMeasured;
         _caretLocationCallback = HandleCaretWinEvent;
+        _caretHideCallback = HandleCaretHideWinEvent;
         _focusChangedCallback = HandleFocusWinEvent;
 
         _caretEventHook = NativeMethods.SetWinEventHook(
@@ -52,6 +56,15 @@ internal sealed class CaretPositionTracker : IDisposable
             NativeMethods.EventObjectLocationChange,
             IntPtr.Zero,
             _caretLocationCallback,
+            0,
+            0,
+            NativeMethods.WinEventOutOfContext | NativeMethods.WinEventSkipOwnProcess);
+
+        _caretHideEventHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EventObjectDestroy,
+            NativeMethods.EventObjectHide,
+            IntPtr.Zero,
+            _caretHideCallback,
             0,
             0,
             NativeMethods.WinEventOutOfContext | NativeMethods.WinEventSkipOwnProcess);
@@ -144,6 +157,26 @@ internal sealed class CaretPositionTracker : IDisposable
         RequestProbe();
     }
 
+    private void HandleCaretHideWinEvent(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime)
+    {
+        if (_isDisposed
+            || !_isTrackingActive
+            || idObject != NativeMethods.ObjIdCaretSigned
+            || (eventType != NativeMethods.EventObjectHide && eventType != NativeMethods.EventObjectDestroy))
+        {
+            return;
+        }
+
+        RequestProbe();
+    }
+
     private void HandleFocusWinEvent(
         IntPtr hWinEventHook,
         uint eventType,
@@ -169,7 +202,10 @@ internal sealed class CaretPositionTracker : IDisposable
         {
             try
             {
-                _wakeSignal.WaitOne();
+                var waitTimeoutMs = _isTrackingActive
+                    ? (int)ActiveCaretVerifyInterval.TotalMilliseconds
+                    : Timeout.Infinite;
+                _wakeSignal.WaitOne(waitTimeoutMs);
             }
             catch (ObjectDisposedException)
             {
@@ -179,6 +215,11 @@ internal sealed class CaretPositionTracker : IDisposable
             if (_isDisposed)
             {
                 break;
+            }
+
+            if (!_isTrackingActive && Volatile.Read(ref _pendingSingleProbe) == 0)
+            {
+                continue;
             }
 
             var nowMs = Environment.TickCount64;
@@ -732,6 +773,12 @@ internal sealed class CaretPositionTracker : IDisposable
         {
             NativeMethods.UnhookWinEvent(_caretEventHook);
             _caretEventHook = IntPtr.Zero;
+        }
+
+        if (_caretHideEventHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWinEvent(_caretHideEventHook);
+            _caretHideEventHook = IntPtr.Zero;
         }
 
         if (_focusEventHook != IntPtr.Zero)

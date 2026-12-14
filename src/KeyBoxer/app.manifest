@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
   <assemblyIdentity
-    version="1.7.5.0"
+    version="1.7.6.0"
     processorArchitecture="*"
     name="moeyui1.KeyBoxer"
     type="win32"

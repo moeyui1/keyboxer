@@ -49,6 +49,8 @@ internal static class NativeMethods
     internal const int AccentEnableAcrylicBlurBehind = 4;
 
     internal const uint EventSystemForeground = 0x0003;
+    internal const uint EventObjectDestroy = 0x8001;
+    internal const uint EventObjectHide = 0x8003;
     internal const uint EventObjectFocus = 0x8005;
     internal const uint EventObjectLocationChange = 0x800B;
     internal const uint WinEventOutOfContext = 0x0000;

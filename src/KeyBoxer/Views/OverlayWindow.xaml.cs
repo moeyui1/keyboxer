@@ -31,7 +31,7 @@ public partial class OverlayWindow : Window
     private static readonly TimeSpan HandleHideDuration = TimeSpan.FromMilliseconds(140);
     private static readonly TimeSpan HoverNudgeDuration = TimeSpan.FromMilliseconds(120);
     private static readonly TimeSpan CaretFollowIdleReturnDelay = TimeSpan.FromSeconds(5.0);
-    private static readonly TimeSpan CaretFocusLostDebounce = TimeSpan.FromMilliseconds(450);
+    private static readonly TimeSpan CaretFocusLostDebounce = TimeSpan.FromMilliseconds(260);
     private static readonly TimeSpan CompanionTypingTrackingWindow = TimeSpan.FromMilliseconds(1500);
     private static readonly TimeSpan CompanionFadeInDuration = TimeSpan.FromMilliseconds(165);
     private static readonly TimeSpan CompanionFadeOutDuration = TimeSpan.FromMilliseconds(190);
@@ -626,8 +626,19 @@ public partial class OverlayWindow : Window
             }
             else if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive)
             {
-                _lastCaretActivityTime = now;
-                _caretTracker?.NotifyTypingActivityAndRequestProbe();
+                if (keyEvent.VirtualKey == 0x1B)
+                {
+                    if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
+                    {
+                        _caretTracker?.RequestProbe();
+                    }
+                }
+                else
+                {
+                    _lastCaretActivityTime = now;
+                    _caretTracker?.NotifyTypingActivityAndRequestProbe();
+                }
+
                 if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
                 {
                     EnsureActiveRefreshTimerRunning();
@@ -685,7 +696,7 @@ public partial class OverlayWindow : Window
             return false;
         }
 
-        return keyEvent.VirtualKey is not (0x10 or 0x11 or 0x12 or 0x5B or 0x5C or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5);
+        return keyEvent.VirtualKey is not (0x10 or 0x11 or 0x12 or 0x1B or 0x5B or 0x5C or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5);
     }
 
     private void RefreshTimer_Tick(object? sender, EventArgs args)
@@ -784,7 +795,7 @@ public partial class OverlayWindow : Window
         }
 
         var isTypingOrDecaying = displayedApm > 0 || rawApm > 0.0 || _apmCalculator.DisplayedApm > 0.01;
-        if (isTypingOrDecaying)
+        if (isTypingOrDecaying || _caretFollowPhase == CaretFollowPhase.CompanionVisible)
         {
             EnsureActiveRefreshTimerRunning();
             return;
@@ -1331,6 +1342,7 @@ public partial class OverlayWindow : Window
             if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
             {
                 _caretLostSince ??= now;
+                UpdateCaretFollowLifecycle();
             }
             else if (_lastCaretActivityTime == TimeSpan.MinValue
                 || (now - _lastCaretActivityTime) >= CompanionTypingTrackingWindow)
