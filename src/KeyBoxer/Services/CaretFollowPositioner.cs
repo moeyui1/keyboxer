@@ -27,7 +27,10 @@ public static class CaretFollowPositioner
     public const int MsaaStateReadOnly = 0x00000040;
     public const int MsaaStateInvisible = 0x00008000;
     public const int MsaaStateOffscreen = 0x00010000;
+    public const int MsaaRoleClient = 0x0A;
     public const int MsaaRoleDocument = 0x0F;
+    public const int MsaaRolePane = 0x10;
+    public const int MsaaRoleGrouping = 0x14;
     public const int MsaaRoleText = 0x2A;
     public const int MsaaRoleComboBox = 0x2E;
 
@@ -37,7 +40,8 @@ public static class CaretFollowPositioner
         bool hasFocusedLeaf,
         int leafRole,
         int leafState,
-        PixelRect leafBounds)
+        PixelRect leafBounds,
+        bool isUserTyping = false)
     {
         if ((caretState & (MsaaStateInvisible | MsaaStateOffscreen | MsaaStateUnavailable)) != 0)
         {
@@ -46,7 +50,7 @@ public static class CaretFollowPositioner
 
         if (!hasFocusedLeaf)
         {
-            return false;
+            return isUserTyping;
         }
 
         if ((leafState & MsaaStateFocused) == 0)
@@ -54,15 +58,7 @@ public static class CaretFollowPositioner
             return false;
         }
 
-        if ((leafState & (MsaaStateUnavailable | MsaaStateReadOnly | MsaaStateInvisible | MsaaStateOffscreen)) != 0)
-        {
-            return false;
-        }
-
-        var isEditableRole = leafRole == MsaaRoleText
-            || leafRole == MsaaRoleComboBox
-            || leafRole == MsaaRoleDocument;
-        if (!isEditableRole)
+        if ((leafState & (MsaaStateUnavailable | MsaaStateInvisible | MsaaStateOffscreen)) != 0)
         {
             return false;
         }
@@ -72,7 +68,29 @@ public static class CaretFollowPositioner
             return false;
         }
 
-        return true;
+        var isReadOnly = (leafState & MsaaStateReadOnly) != 0;
+
+        if (leafRole == MsaaRoleText || leafRole == MsaaRoleComboBox)
+        {
+            return !isReadOnly;
+        }
+
+        if (leafRole == MsaaRoleDocument)
+        {
+            if (!isReadOnly)
+            {
+                return true;
+            }
+
+            return leafBounds.IsEmpty || isUserTyping;
+        }
+
+        if (leafRole == MsaaRoleClient || leafRole == MsaaRolePane || leafRole == MsaaRoleGrouping)
+        {
+            return isUserTyping;
+        }
+
+        return false;
     }
 
     public static bool IsCaretInsideBounds(PixelRect caretBounds, PixelRect containerBounds, int tolerancePx = 24)

@@ -45,6 +45,9 @@ public sealed class LocalizationServiceTests
         Assert.NotEqual(zh.CheckEnableFrostedGlass, en.CheckEnableFrostedGlass);
         Assert.NotEqual(zh.NumberModeProgressBar, en.NumberModeProgressBar);
         Assert.NotEqual(zh.EdgeHandleTooltip, en.EdgeHandleTooltip);
+        Assert.NotEqual(zh.TrayStartedTitle, en.TrayStartedTitle);
+        Assert.NotEqual(zh.TrayStartedCompanionBody, en.TrayStartedCompanionBody);
+        Assert.NotEqual(zh.TrayStartedOverlayBody, en.TrayStartedOverlayBody);
         Assert.Contains("{0}", zh.MenuUpdateAvailableFormat);
         Assert.Contains("{0}", en.MenuUpdateAvailableFormat);
     }

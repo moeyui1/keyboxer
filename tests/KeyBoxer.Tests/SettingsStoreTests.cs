@@ -21,15 +21,15 @@ public sealed class SettingsStoreTests : IDisposable
         var store = new SettingsStore(Path.Combine(_tempDirectory, "missing.json"));
         var settings = store.Load();
 
-        Assert.Equal(ThemeCatalog.ObsidianId, settings.ThemeId);
-        Assert.Equal("#14161B", settings.BackgroundColorHex);
+        Assert.Equal(ThemeCatalog.FrostedLightId, settings.ThemeId);
+        Assert.Equal("#F8FAFC", settings.BackgroundColorHex);
         Assert.Equal(0.60, settings.BackgroundOpacity, precision: 5);
         Assert.True(settings.EnableFrostedGlass);
         Assert.Equal(10, settings.WindowSeconds);
         Assert.Equal(OverlaySizePreset.Medium, settings.SizePreset);
         Assert.Equal(OverlayFontPreset.Outfit, settings.FontPreset);
         Assert.Equal(AppLanguage.Auto, settings.Language);
-        Assert.Equal(OverlayStickerMode.None, settings.StickerMode);
+        Assert.Equal(OverlayStickerMode.MoodEmoji, settings.StickerMode);
         Assert.Equal(OverlayNumberMode.Number, settings.NumberMode);
         Assert.True(settings.ShowApmNumber);
         Assert.True(settings.ShowApmUnit);
@@ -123,7 +123,7 @@ public sealed class SettingsStoreTests : IDisposable
         var store = new SettingsStore(filePath);
         var loaded = store.Load();
 
-        Assert.Equal(ThemeCatalog.ObsidianId, loaded.ThemeId);
+        Assert.Equal(ThemeCatalog.FrostedLightId, loaded.ThemeId);
         Assert.Equal(10, loaded.WindowSeconds);
     }
 
@@ -146,7 +146,7 @@ public sealed class SettingsStoreTests : IDisposable
         var store = new SettingsStore(filePath);
         var loaded = store.Load();
 
-        Assert.Equal(ThemeCatalog.ObsidianId, loaded.ThemeId);
+        Assert.Equal(ThemeCatalog.FrostedLightId, loaded.ThemeId);
         Assert.Equal(ThemeCatalog.DefaultTheme.BackgroundHex, loaded.BackgroundColorHex);
         Assert.Equal(1.0, loaded.BackgroundOpacity);
         Assert.Equal(10, loaded.WindowSeconds);
@@ -176,7 +176,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(ThemeCatalog.CyberNeonId, loaded.ThemeId);
         Assert.Equal(0.55, loaded.BackgroundOpacity, precision: 5);
         Assert.Equal(OverlaySizePreset.Small, loaded.SizePreset);
-        Assert.Equal(OverlayStickerMode.None, loaded.StickerMode);
+        Assert.Equal(OverlayStickerMode.MoodEmoji, loaded.StickerMode);
         Assert.True(loaded.EnableFrostedGlass);
         Assert.Equal(OverlayNumberMode.Number, loaded.NumberMode);
         Assert.True(loaded.ShowApmNumber);

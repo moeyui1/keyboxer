@@ -32,8 +32,10 @@ public partial class OverlayWindow : Window
     private static readonly TimeSpan HoverNudgeDuration = TimeSpan.FromMilliseconds(120);
     private static readonly TimeSpan CaretFollowIdleReturnDelay = TimeSpan.FromSeconds(5.0);
     private static readonly TimeSpan CaretFocusLostDebounce = TimeSpan.FromMilliseconds(450);
+    private static readonly TimeSpan CompanionTypingTrackingWindow = TimeSpan.FromMilliseconds(1500);
     private static readonly TimeSpan CompanionFadeInDuration = TimeSpan.FromMilliseconds(165);
     private static readonly TimeSpan CompanionFadeOutDuration = TimeSpan.FromMilliseconds(190);
+    private const nuint MinMaxSubclassId = 1;
     private static readonly TimeSpan PortalDepartDuration = TimeSpan.FromMilliseconds(75);
     private static readonly TimeSpan PortalArriveDuration = TimeSpan.FromMilliseconds(155);
     private const int TopmostAssertEveryNTicks = 4;
@@ -56,7 +58,7 @@ public partial class OverlayWindow : Window
     private RawKeyboardListener? _keyboardListener;
     private ForegroundWindowMonitor? _foregroundMonitor;
     private CaretPositionTracker? _caretTracker;
-    private HwndSource? _hwndSource;
+    private NativeMethods.SubclassProc? _minMaxSubclassProc;
     private IntPtr _windowHandle;
     private AppSettings _currentSettings;
     private ThemePreset _currentTheme;
@@ -88,6 +90,7 @@ public partial class OverlayWindow : Window
     private bool _isHiddenForFullscreen;
     private bool _isSettingsPreviewActive;
     private bool _isDwmFrostedGlassApplied;
+    private bool _canUseDwmAcrylicBackdrop = true;
     private CaretFollowPhase _caretFollowPhase = CaretFollowPhase.AtHome;
     private TimeSpan _lastCaretActivityTime = TimeSpan.MinValue;
     private TimeSpan? _caretLostSince;
@@ -128,6 +131,8 @@ public partial class OverlayWindow : Window
         _currentSettings.Normalize();
         _currentTheme = ThemeCatalog.GetByIdOrDefault(_currentSettings.ThemeId);
         _currentSizeMetrics = ThemeCatalog.GetSizeMetrics(_currentSettings.SizePreset);
+        _canUseDwmAcrylicBackdrop = FrostedBackdropPolicy.CanUseDwmAcrylic(
+            FrostedBackdropPolicy.CaptureCurrentEnvironment());
 
         _peakHistoryStore = peakHistoryStore ?? new PeakHistoryStore();
         _peakHistory = _peakHistoryStore.Load(DateTimeOffset.UtcNow);
@@ -150,6 +155,7 @@ public partial class OverlayWindow : Window
         SizeChanged += OverlayWindow_SizeChanged;
         SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
         SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
+        SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
     }
 
     public event EventHandler? OpenSettingsRequested;
@@ -192,8 +198,7 @@ public partial class OverlayWindow : Window
 
         var backgroundRgb = AppSettings.ParseRgbHexOrFallback(_currentSettings.BackgroundColorHex, (20, 22, 27));
         var backgroundAlpha = (byte)Math.Round(Math.Clamp(_currentSettings.BackgroundOpacity, 0.0, 1.0) * 255.0);
-        var usesFrostedLayout = _currentSettings.EnableFrostedGlass && _currentSettings.BackgroundOpacity > 0.02;
-        OverlayClipHost.Margin = usesFrostedLayout ? new Thickness(0) : new Thickness(4);
+        ApplyFrostedLayoutMetrics();
 
         var borderRgb = AppSettings.ParseRgbHexOrFallback(_currentTheme.BorderHex, (255, 255, 255));
         var borderAlpha = (byte)Math.Round(Math.Clamp(_currentTheme.BorderOpacity, 0.0, 1.0) * 255.0);
@@ -501,12 +506,16 @@ public partial class OverlayWindow : Window
             }
 
             NativeMethods.SetWindowLongPtr(_windowHandle, NativeMethods.GwlExStyle, updatedStyle);
+            _minMaxSubclassProc = MinMaxSubclassProc;
+            NativeMethods.SetWindowSubclass(_windowHandle, _minMaxSubclassProc, MinMaxSubclassId, 0);
+            _canUseDwmAcrylicBackdrop = FrostedBackdropPolicy.CanUseDwmAcrylic(
+                FrostedBackdropPolicy.CaptureCurrentEnvironment());
+            ApplyFrostedLayoutMetrics();
             SyncFrostedGlassBackdrop();
+            InvalidateMeasure();
 
             if (HwndSource.FromHwnd(_windowHandle) is HwndSource hwndSource)
             {
-                _hwndSource = hwndSource;
-                _hwndSource.AddHook(WindowMessageHook);
                 _keyboardListener = new RawKeyboardListener(hwndSource, HandleRawKeyEvent);
                 _foregroundMonitor = new ForegroundWindowMonitor(OnForegroundWindowChanged);
             }
@@ -520,10 +529,11 @@ public partial class OverlayWindow : Window
         _topmostTimer.Stop();
         SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
         SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
-        if (_hwndSource is not null)
+        SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
+        if (_windowHandle != IntPtr.Zero && _minMaxSubclassProc is not null)
         {
-            _hwndSource.RemoveHook(WindowMessageHook);
-            _hwndSource = null;
+            NativeMethods.RemoveWindowSubclass(_windowHandle, _minMaxSubclassProc, MinMaxSubclassId);
+            _minMaxSubclassProc = null;
         }
 
         _keyboardListener?.Dispose();
@@ -542,17 +552,23 @@ public partial class OverlayWindow : Window
         base.OnClosed(args);
     }
 
-    private IntPtr WindowMessageHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private static IntPtr MinMaxSubclassProc(
+        IntPtr windowHandle,
+        uint message,
+        IntPtr wParam,
+        IntPtr lParam,
+        nuint subclassId,
+        nuint referenceData)
     {
+        var result = NativeMethods.DefSubclassProc(windowHandle, message, wParam, lParam);
         if (message == NativeMethods.WmGetMinMaxInfo && lParam != IntPtr.Zero)
         {
             var minMaxInfo = Marshal.PtrToStructure<NativeMethods.MinMaxInfo>(lParam);
             minMaxInfo.MinTrackSize = new NativeMethods.NativePoint { X = 1, Y = 1 };
             Marshal.StructureToPtr(minMaxInfo, lParam, fDeleteOld: false);
-            handled = true;
         }
 
-        return IntPtr.Zero;
+        return result;
     }
 
     private void OverlayWindow_Loaded(object sender, RoutedEventArgs args)
@@ -595,7 +611,8 @@ public partial class OverlayWindow : Window
     private void HandleRawKeyEvent(RawKeyEvent keyEvent)
     {
         var now = _monotonicClock.Elapsed;
-        if (_repeatFilter.ProcessEvent(keyEvent, now))
+        var countedForApm = _repeatFilter.ProcessEvent(keyEvent, now);
+        if (countedForApm)
         {
             _apmCalculator.RecordKeyPress(now);
             var expandedByBurst = _edgeAutoHide.RecordInput(now);
@@ -610,7 +627,7 @@ public partial class OverlayWindow : Window
             else if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive)
             {
                 _lastCaretActivityTime = now;
-                _caretTracker?.RequestProbe();
+                _caretTracker?.NotifyTypingActivityAndRequestProbe();
                 if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
                 {
                     EnsureActiveRefreshTimerRunning();
@@ -641,7 +658,34 @@ public partial class OverlayWindow : Window
 
                 EnsureActiveRefreshTimerRunning();
             }
+
+            return;
         }
+
+        if (!_isHiddenForFullscreen
+            && _currentSettings.FollowTypingCaret
+            && !_isSettingsPreviewActive
+            && IsCompanionTypingKeyDown(keyEvent))
+        {
+            _lastCaretActivityTime = now;
+            _caretTracker?.NotifyTypingActivityAndRequestProbe();
+            if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
+            {
+                EnsureActiveRefreshTimerRunning();
+            }
+        }
+    }
+
+    private static bool IsCompanionTypingKeyDown(RawKeyEvent keyEvent)
+    {
+        if (keyEvent.IsKeyUp
+            || keyEvent.VirtualKey == KeyRepeatFilter.OverrunVirtualKey
+            || (keyEvent.MakeCode == 0 && keyEvent.VirtualKey == 0))
+        {
+            return false;
+        }
+
+        return keyEvent.VirtualKey is not (0x10 or 0x11 or 0x12 or 0x5B or 0x5C or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5);
     }
 
     private void RefreshTimer_Tick(object? sender, EventArgs args)
@@ -1095,10 +1139,6 @@ public partial class OverlayWindow : Window
             {
                 _caretTracker?.RequestProbe();
             }
-            else
-            {
-                _caretTracker?.RequestSingleProbe();
-            }
         }
     }
 
@@ -1175,9 +1215,11 @@ public partial class OverlayWindow : Window
             AssertTopMost();
         }
 
-        if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive)
+        if (_currentSettings.FollowTypingCaret
+            && !_isSettingsPreviewActive
+            && _caretFollowPhase == CaretFollowPhase.CompanionVisible)
         {
-            _caretTracker?.RequestSingleProbe();
+            _caretTracker?.RequestProbe();
         }
 
         UpdateEdgeAutoHideState(animate: false);
@@ -1215,10 +1257,6 @@ public partial class OverlayWindow : Window
                 else
                 {
                     HideCompanionOverlay(animate: false);
-                    if (!_isHiddenForFullscreen)
-                    {
-                        _caretTracker.RequestSingleProbe();
-                    }
                 }
             }
         }
@@ -1294,7 +1332,8 @@ public partial class OverlayWindow : Window
             {
                 _caretLostSince ??= now;
             }
-            else
+            else if (_lastCaretActivityTime == TimeSpan.MinValue
+                || (now - _lastCaretActivityTime) >= CompanionTypingTrackingWindow)
             {
                 _caretTracker?.SetTrackingActive(false);
             }
@@ -2628,9 +2667,29 @@ public partial class OverlayWindow : Window
         SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.Flame);
     }
 
+    private bool UsesDwmFrostedLayout()
+    {
+        return _canUseDwmAcrylicBackdrop
+            && _currentSettings.EnableFrostedGlass
+            && _currentSettings.BackgroundOpacity > 0.02;
+    }
+
+    private void ApplyFrostedLayoutMetrics()
+    {
+        var usesDwmLayout = UsesDwmFrostedLayout();
+        OverlayClipHost.Margin = usesDwmLayout ? new Thickness(0) : new Thickness(4);
+        CapsuleBorder.HorizontalAlignment = usesDwmLayout
+            ? System.Windows.HorizontalAlignment.Stretch
+            : System.Windows.HorizontalAlignment.Center;
+        CapsuleBorder.VerticalAlignment = usesDwmLayout
+            ? System.Windows.VerticalAlignment.Stretch
+            : System.Windows.VerticalAlignment.Center;
+    }
+
     private bool ShouldUseDwmFrostedGlassNow()
     {
         return _windowHandle != IntPtr.Zero
+            && _canUseDwmAcrylicBackdrop
             && _currentSettings.EnableFrostedGlass
             && _currentSettings.BackgroundOpacity > 0.02
             && !_isEdgeCollapsed
@@ -2647,14 +2706,40 @@ public partial class OverlayWindow : Window
         byte borderAlpha,
         bool useFrostedSurface)
     {
-        if (useFrostedSurface)
+        var wantsFrostedLook = _currentSettings.EnableFrostedGlass && _currentSettings.BackgroundOpacity > 0.02;
+        if (useFrostedSurface || wantsFrostedLook)
         {
-            var hitTestBrush = new SolidColorBrush(
-                System.Windows.Media.Color.FromArgb(1, backgroundRgb.Red, backgroundRgb.Green, backgroundRgb.Blue));
-            hitTestBrush.Freeze();
-            CapsuleBorder.Background = hitTestBrush;
-
             var isLight = ApmColorResolver.IsLightSurface(_currentSettings, _currentTheme);
+            if (useFrostedSurface)
+            {
+                var hitTestBrush = new SolidColorBrush(
+                    System.Windows.Media.Color.FromArgb(1, backgroundRgb.Red, backgroundRgb.Green, backgroundRgb.Blue));
+                hitTestBrush.Freeze();
+                CapsuleBorder.Background = hitTestBrush;
+            }
+            else
+            {
+                var topColor = isLight
+                    ? System.Windows.Media.Color.FromArgb(
+                        (byte)Math.Clamp(backgroundAlpha + 62, 188, 246),
+                        255,
+                        255,
+                        255)
+                    : System.Windows.Media.Color.FromArgb(
+                        (byte)Math.Clamp(backgroundAlpha + 48, 178, 240),
+                        (byte)Math.Min(255, backgroundRgb.Red + 20),
+                        (byte)Math.Min(255, backgroundRgb.Green + 22),
+                        (byte)Math.Min(255, backgroundRgb.Blue + 28));
+                var bottomColor = System.Windows.Media.Color.FromArgb(
+                    (byte)Math.Clamp(backgroundAlpha + 44, 172, 238),
+                    backgroundRgb.Red,
+                    backgroundRgb.Green,
+                    backgroundRgb.Blue);
+                var frostedFallbackBrush = new System.Windows.Media.LinearGradientBrush(topColor, bottomColor, 90.0);
+                frostedFallbackBrush.Freeze();
+                CapsuleBorder.Background = frostedFallbackBrush;
+            }
+
             var topRim = isLight
                 ? System.Windows.Media.Color.FromArgb(150, 255, 255, 255)
                 : System.Windows.Media.Color.FromArgb(88, 255, 255, 255);
@@ -2667,7 +2752,7 @@ public partial class OverlayWindow : Window
             glassRimBrush.Freeze();
             CapsuleBorder.BorderBrush = glassRimBrush;
             CapsuleBorder.BorderThickness = new Thickness(Math.Max(1.0, _currentTheme.BorderThickness));
-            CapsuleBorder.CornerRadius = new CornerRadius(8.0);
+            CapsuleBorder.CornerRadius = new CornerRadius(UsesDwmFrostedLayout() ? 8.0 : _currentSizeMetrics.CornerRadius);
             return;
         }
 
@@ -2736,6 +2821,13 @@ public partial class OverlayWindow : Window
                 windowHandle,
                 NativeMethods.DwmwaWindowCornerPreference,
                 ref cornerPreference,
+                sizeof(int));
+
+            var borderColor = enable ? NativeMethods.DwmwaColorNone : NativeMethods.DwmwaColorDefault;
+            _ = NativeMethods.DwmSetWindowAttribute(
+                windowHandle,
+                NativeMethods.DwmwaBorderColor,
+                ref borderColor,
                 sizeof(int));
 
             var policy = new NativeMethods.AccentPolicy
@@ -2845,6 +2937,32 @@ public partial class OverlayWindow : Window
 
     private void SystemEvents_SessionSwitch(object? sender, SessionSwitchEventArgs args)
     {
-        Dispatcher.BeginInvoke(() => _repeatFilter.Reset());
+        Dispatcher.BeginInvoke(() =>
+        {
+            _repeatFilter.Reset();
+            RefreshBackdropEnvironmentAndSync();
+        });
+    }
+
+    private void SystemEvents_UserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs args)
+    {
+        if (args.Category is UserPreferenceCategory.General or UserPreferenceCategory.VisualStyle or UserPreferenceCategory.Desktop)
+        {
+            Dispatcher.BeginInvoke(RefreshBackdropEnvironmentAndSync);
+        }
+    }
+
+    private void RefreshBackdropEnvironmentAndSync()
+    {
+        var updatedSupport = FrostedBackdropPolicy.CanUseDwmAcrylic(
+            FrostedBackdropPolicy.CaptureCurrentEnvironment());
+        if (updatedSupport != _canUseDwmAcrylicBackdrop)
+        {
+            _canUseDwmAcrylicBackdrop = updatedSupport;
+            ApplyFrostedLayoutMetrics();
+            InvalidateMeasure();
+        }
+
+        SyncFrostedGlassBackdrop();
     }
 }

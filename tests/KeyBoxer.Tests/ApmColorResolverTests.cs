@@ -18,7 +18,8 @@ public sealed class ApmColorResolverTests
     public void Resolve_UsesDarkPaletteAcrossThresholdsOnObsidianTheme(int apm, ApmSpeedTier expectedTier, string expectedHex)
     {
         var settings = AppSettings.CreateDefault();
-        var theme = ThemeCatalog.GetByIdOrDefault(settings.ThemeId);
+        var theme = ThemeCatalog.GetByIdOrDefault(ThemeCatalog.ObsidianId);
+        settings.ApplyThemeDefaults(theme);
 
         var result = ApmColorResolver.Resolve(apm, settings, theme);
 

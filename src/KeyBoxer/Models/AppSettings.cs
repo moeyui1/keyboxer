@@ -11,14 +11,14 @@ public sealed class AppSettings
 
     private OverlayNumberMode _numberMode = OverlayNumberMode.Number;
 
-    public string ThemeId { get; set; } = ThemeCatalog.ObsidianId;
-    public string BackgroundColorHex { get; set; } = "#14161B";
+    public string ThemeId { get; set; } = ThemeCatalog.FrostedLightId;
+    public string BackgroundColorHex { get; set; } = "#F8FAFC";
     public double BackgroundOpacity { get; set; } = DefaultBackgroundOpacity;
     public bool EnableFrostedGlass { get; set; } = true;
     public OverlaySizePreset SizePreset { get; set; } = OverlaySizePreset.Medium;
     public OverlayFontPreset FontPreset { get; set; } = OverlayFontPreset.Outfit;
     public AppLanguage Language { get; set; } = AppLanguage.Auto;
-    public OverlayStickerMode StickerMode { get; set; } = OverlayStickerMode.None;
+    public OverlayStickerMode StickerMode { get; set; } = OverlayStickerMode.MoodEmoji;
     public OverlayNumberMode NumberMode
     {
         get => _numberMode;
@@ -75,7 +75,7 @@ public sealed class AppSettings
             SizePreset = OverlaySizePreset.Medium,
             FontPreset = OverlayFontPreset.Outfit,
             Language = AppLanguage.Auto,
-            StickerMode = OverlayStickerMode.None,
+            StickerMode = OverlayStickerMode.MoodEmoji,
             NumberMode = OverlayNumberMode.Number,
             ShowApmUnit = true,
             ChartMode = OverlayChartMode.None,
@@ -190,7 +190,7 @@ public sealed class AppSettings
 
         if (!Enum.IsDefined(StickerMode))
         {
-            StickerMode = OverlayStickerMode.None;
+            StickerMode = OverlayStickerMode.MoodEmoji;
         }
 
         if (!Enum.IsDefined(NumberMode))

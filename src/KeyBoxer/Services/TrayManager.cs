@@ -5,6 +5,13 @@ using KeyBoxer.Models;
 
 namespace KeyBoxer.Services;
 
+public enum TrayBalloonClickAction
+{
+    None = 0,
+    OpenUpdate = 1,
+    OpenSettings = 2
+}
+
 public sealed class TrayManager : IDisposable
 {
     private readonly NotifyIcon _notifyIcon;
@@ -30,7 +37,7 @@ public sealed class TrayManager : IDisposable
     private readonly ToolStripMenuItem _exitItem;
     private AppLanguage _currentLanguage = AppLanguage.Auto;
     private string? _availableUpdateTag;
-    private bool _balloonOpensUpdate;
+    private TrayBalloonClickAction _balloonClickAction;
     private bool _isDisposed;
 
     public TrayManager()
@@ -116,9 +123,13 @@ public sealed class TrayManager : IDisposable
         _notifyIcon.DoubleClick += (_, _) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
         _notifyIcon.BalloonTipClicked += (_, _) =>
         {
-            if (_balloonOpensUpdate)
+            if (_balloonClickAction == TrayBalloonClickAction.OpenUpdate)
             {
                 BalloonUpdateClicked?.Invoke(this, EventArgs.Empty);
+            }
+            else if (_balloonClickAction == TrayBalloonClickAction.OpenSettings)
+            {
+                OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
             }
         };
         ApplyLocalization(LocalizationService.GetStrings(AppLanguage.Auto));
@@ -172,14 +183,18 @@ public sealed class TrayManager : IDisposable
         ApplyUpdateMenuLabel(LocalizationService.GetStrings(_currentLanguage));
     }
 
-    public void ShowBalloonNotification(string title, string body, bool openUpdateOnClick = false, ToolTipIcon icon = ToolTipIcon.Info)
+    public void ShowBalloonNotification(
+        string title,
+        string body,
+        TrayBalloonClickAction clickAction = TrayBalloonClickAction.None,
+        ToolTipIcon icon = ToolTipIcon.Info)
     {
         if (_isDisposed)
         {
             return;
         }
 
-        _balloonOpensUpdate = openUpdateOnClick;
+        _balloonClickAction = clickAction;
         _notifyIcon.BalloonTipTitle = title;
         _notifyIcon.BalloonTipText = body;
         _notifyIcon.BalloonTipIcon = icon;

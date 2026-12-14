@@ -19,6 +19,8 @@ internal sealed class CaretPositionTracker : IDisposable
     private static readonly uint CurrentProcessId = unchecked((uint)Environment.ProcessId);
     private static readonly TimeSpan MinimumProbeInterval = TimeSpan.FromMilliseconds(90);
     private static readonly TimeSpan MinimumUiaProbeInterval = TimeSpan.FromMilliseconds(320);
+    private static readonly TimeSpan ActiveTypingWindow = TimeSpan.FromMilliseconds(2000);
+    private static readonly TimeSpan BlinkHoldWindow = TimeSpan.FromMilliseconds(1600);
     private static readonly Guid AccessibleInterfaceId = typeof(IAccessible).GUID;
 
     private readonly Action<CaretPixelRect?> _onCaretMeasured;
@@ -35,6 +37,9 @@ internal sealed class CaretPositionTracker : IDisposable
     private int _pendingSingleProbe;
     private long _lastProbeTickMs;
     private long _lastUiaProbeTickMs;
+    private long _lastTypingTickMs;
+    private IntPtr _lastBlinkingCaretWindow;
+    private long _lastBlinkingTickMs;
 
     public CaretPositionTracker(Action<CaretPixelRect?> onCaretMeasured)
     {
@@ -106,6 +111,17 @@ internal sealed class CaretPositionTracker : IDisposable
         catch (ObjectDisposedException)
         {
         }
+    }
+
+    public void NotifyTypingActivityAndRequestProbe()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        Volatile.Write(ref _lastTypingTickMs, Environment.TickCount64);
+        RequestProbe();
     }
 
     private void HandleCaretWinEvent(
@@ -217,8 +233,11 @@ internal sealed class CaretPositionTracker : IDisposable
                 Size = Marshal.SizeOf<NativeMethods.GuiThreadInfo>()
             };
             var hasGuiInfo = NativeMethods.GetGUIThreadInfo(threadId, ref guiInfo);
+            var nowMs = Environment.TickCount64;
+            var lastTypingMs = Volatile.Read(ref _lastTypingTickMs);
+            var isUserTyping = lastTypingMs != 0 && (nowMs - lastTypingMs) <= (long)ActiveTypingWindow.TotalMilliseconds;
 
-            if (hasGuiInfo && TryReadWin32Caret(guiInfo, out var win32Caret))
+            if (hasGuiInfo && TryReadWin32Caret(guiInfo, nowMs, isUserTyping, out var win32Caret))
             {
                 return win32Caret;
             }
@@ -227,17 +246,17 @@ internal sealed class CaretPositionTracker : IDisposable
                 ? guiInfo.FocusWindow
                 : foregroundHandle;
 
-            if (TryReadMsaaCaret(focusHandle, out var msaaCaret))
+            if (TryReadMsaaCaret(focusHandle, isUserTyping, out var msaaCaret))
             {
                 return msaaCaret;
             }
 
-            if (focusHandle != foregroundHandle && TryReadMsaaCaret(foregroundHandle, out msaaCaret))
+            if (focusHandle != foregroundHandle && TryReadMsaaCaret(foregroundHandle, isUserTyping, out msaaCaret))
             {
                 return msaaCaret;
             }
 
-            if (!ShouldSkipUiAutomationFallback(foregroundHandle) && TryReadUiAutomationCaretThrottled(out var uiaCaret))
+            if (!ShouldSkipUiAutomationFallback(foregroundHandle) && TryReadUiAutomationCaretThrottled(isUserTyping, out var uiaCaret))
             {
                 return uiaCaret;
             }
@@ -265,7 +284,7 @@ internal sealed class CaretPositionTracker : IDisposable
             || FullscreenAppDetector.IsIgnoredShellClass(className);
     }
 
-    private bool TryReadUiAutomationCaretThrottled(out CaretPixelRect caretRect)
+    private bool TryReadUiAutomationCaretThrottled(bool isUserTyping, out CaretPixelRect caretRect)
     {
         caretRect = default;
         var nowMs = Environment.TickCount64;
@@ -275,10 +294,14 @@ internal sealed class CaretPositionTracker : IDisposable
         }
 
         _lastUiaProbeTickMs = nowMs;
-        return TryReadUiAutomationCaret(out caretRect);
+        return TryReadUiAutomationCaret(isUserTyping, out caretRect);
     }
 
-    private static bool TryReadWin32Caret(NativeMethods.GuiThreadInfo guiInfo, out CaretPixelRect caretRect)
+    private bool TryReadWin32Caret(
+        NativeMethods.GuiThreadInfo guiInfo,
+        long nowMs,
+        bool isUserTyping,
+        out CaretPixelRect caretRect)
     {
         caretRect = default;
         if (guiInfo.CaretWindow == IntPtr.Zero)
@@ -291,10 +314,27 @@ internal sealed class CaretPositionTracker : IDisposable
             return false;
         }
 
-        var isBlinking = (guiInfo.Flags & NativeMethods.GuiCaretBlinking) != 0;
-        if (!isBlinking && NativeMethods.GetCaretBlinkTime() != uint.MaxValue)
+        if (!NativeMethods.IsWindowVisible(guiInfo.CaretWindow))
         {
             return false;
+        }
+
+        var isBlinking = (guiInfo.Flags & NativeMethods.GuiCaretBlinking) != 0;
+        if (isBlinking)
+        {
+            _lastBlinkingCaretWindow = guiInfo.CaretWindow;
+            _lastBlinkingTickMs = nowMs;
+        }
+        else
+        {
+            var isContinuousCaret = NativeMethods.GetCaretBlinkTime() == uint.MaxValue;
+            var recentlyBlinked = guiInfo.CaretWindow == _lastBlinkingCaretWindow
+                && _lastBlinkingTickMs != 0
+                && (nowMs - _lastBlinkingTickMs) <= (long)BlinkHoldWindow.TotalMilliseconds;
+            if (!isContinuousCaret && !isUserTyping && !recentlyBlinked)
+            {
+                return false;
+            }
         }
 
         var raw = guiInfo.CaretRect;
@@ -314,7 +354,7 @@ internal sealed class CaretPositionTracker : IDisposable
         return TryBuildValidCaretRect(topLeft.X, topLeft.Y, Math.Max(0, width), Math.Max(0, height), out caretRect);
     }
 
-    private static bool TryReadMsaaCaret(IntPtr windowHandle, out CaretPixelRect caretRect)
+    private static bool TryReadMsaaCaret(IntPtr windowHandle, bool isUserTyping, out CaretPixelRect caretRect)
     {
         caretRect = default;
         if (windowHandle == IntPtr.Zero)
@@ -382,7 +422,8 @@ internal sealed class CaretPositionTracker : IDisposable
                 hasFocusedLeaf,
                 leafRole,
                 leafState,
-                leafBounds))
+                leafBounds,
+                isUserTyping))
             {
                 return false;
             }
@@ -512,7 +553,7 @@ internal sealed class CaretPositionTracker : IDisposable
         }
     }
 
-    private static bool TryReadUiAutomationCaret(out CaretPixelRect caretRect)
+    private static bool TryReadUiAutomationCaret(bool isUserTyping, out CaretPixelRect caretRect)
     {
         caretRect = default;
         try
@@ -532,7 +573,8 @@ internal sealed class CaretPositionTracker : IDisposable
             var controlType = currentInfo.ControlType;
             if (controlType != ControlType.Edit
                 && controlType != ControlType.Document
-                && controlType != ControlType.ComboBox)
+                && controlType != ControlType.ComboBox
+                && !(isUserTyping && controlType == ControlType.Custom))
             {
                 return false;
             }
@@ -617,6 +659,29 @@ internal sealed class CaretPositionTracker : IDisposable
 
                     caretRect = candidate;
                     return true;
+                }
+            }
+
+            var forwardExpanded = range.Clone();
+            if (forwardExpanded.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 1) != 0)
+            {
+                rects = forwardExpanded.GetBoundingRectangles();
+                if (rects.Length > 0)
+                {
+                    var first = rects[0];
+                    if (TryBuildValidCaretRect(
+                        (int)Math.Round(first.Left),
+                        (int)Math.Round(first.Top),
+                        2,
+                        (int)Math.Round(first.Height),
+                        out var candidate)
+                        && CaretFollowPositioner.IsCaretInsideBounds(
+                            new PixelRect(candidate.Left, candidate.Top, candidate.Right, candidate.Bottom),
+                            containerBounds))
+                    {
+                        caretRect = candidate;
+                        return true;
+                    }
                 }
             }
 

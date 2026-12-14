@@ -9,7 +9,7 @@
     <AssemblyName>KeyBoxer</AssemblyName>
     <RootNamespace>KeyBoxer</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.7.2</Version>
+    <Version>1.7.3</Version>
     <ApplicationIcon>Assets\KeyBoxer.ico</ApplicationIcon>
     <KeyBoxerDistribution Condition="'$(KeyBoxerDistribution)' == ''">dev</KeyBoxerDistribution>
     <Product>KeyBoxer</Product>

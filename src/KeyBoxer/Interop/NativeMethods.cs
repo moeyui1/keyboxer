@@ -34,9 +34,14 @@ internal static class NativeMethods
     internal const uint SwpNoActivate = 0x0010;
 
     internal const uint MonitorDefaultToNearest = 0x00000002;
+    internal const int SmRemoteSession = 0x1000;
+    internal const int SmRemoteControl = 0x2001;
     internal const int DwmwaExtendedFrameBounds = 9;
     internal const int DwmwaCloaked = 14;
     internal const int DwmwaWindowCornerPreference = 33;
+    internal const int DwmwaBorderColor = 34;
+    internal const int DwmwaColorNone = unchecked((int)0xFFFFFFFE);
+    internal const int DwmwaColorDefault = unchecked((int)0xFFFFFFFF);
     internal const int DwmwcpDefault = 0;
     internal const int DwmwcpRound = 2;
     internal const int WcaAccentPolicy = 19;
@@ -61,6 +66,14 @@ internal static class NativeMethods
         int idChild,
         uint dwEventThread,
         uint dwmsEventTime);
+
+    internal delegate IntPtr SubclassProc(
+        IntPtr windowHandle,
+        uint message,
+        IntPtr wParam,
+        IntPtr lParam,
+        nuint subclassId,
+        nuint referenceData);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct RawInputDevice
@@ -222,6 +235,9 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     internal static extern uint GetCaretBlinkTime();
 
+    [DllImport("user32.dll")]
+    internal static extern int GetSystemMetrics(int index);
+
     [DllImport("oleacc.dll")]
     internal static extern int AccessibleObjectFromWindow(
         IntPtr windowHandle,
@@ -279,6 +295,32 @@ internal static class NativeMethods
         int attribute,
         ref int value,
         int size);
+
+    [DllImport("dwmapi.dll")]
+    internal static extern int DwmIsCompositionEnabled(
+        [MarshalAs(UnmanagedType.Bool)] out bool enabled);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool SetWindowSubclass(
+        IntPtr windowHandle,
+        SubclassProc callback,
+        nuint subclassId,
+        nuint referenceData);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool RemoveWindowSubclass(
+        IntPtr windowHandle,
+        SubclassProc callback,
+        nuint subclassId);
+
+    [DllImport("comctl32.dll")]
+    internal static extern IntPtr DefSubclassProc(
+        IntPtr windowHandle,
+        uint message,
+        IntPtr wParam,
+        IntPtr lParam);
 
     [DllImport("user32.dll")]
     internal static extern int SetWindowCompositionAttribute(

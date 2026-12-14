@@ -12,9 +12,12 @@ namespace KeyBoxer;
 public partial class App : System.Windows.Application
 {
     private const string SingleInstanceMutexName = @"Local\KeyBoxer.SingleInstance";
+    private const string ActivateExistingEventName = @"Local\KeyBoxer.ActivateExisting";
 
     private Mutex? _singleInstanceMutex;
     private bool _ownsMutex;
+    private EventWaitHandle? _activateExistingEvent;
+    private RegisteredWaitHandle? _activateExistingWaitHandle;
     private SettingsStore _settingsStore = null!;
     private AutoStartService _autoStartService = null!;
     private AppUpdateCoordinator? _updateCoordinator;
@@ -39,16 +42,28 @@ public partial class App : System.Windows.Application
         }
 
         var isPostUpdateLaunch = UpdateApplier.TryParsePostUpdateArgs(args.Args, out var postUpdateOptions);
+        var isAutoStartLaunch = AutoStartService.IsAutoStartLaunch(args.Args);
         if (!AcquireSingleInstanceMutex(waitForPreviousInstance: isPostUpdateLaunch))
         {
+            if (!isAutoStartLaunch)
+            {
+                SignalExistingInstance();
+            }
+
             Shutdown(0);
             return;
         }
+
+        RegisterSingleInstanceActivationListener();
 
         _settingsStore = new SettingsStore();
         _autoStartService = new AutoStartService();
         _settings = _settingsStore.Load();
         _settings.AutoStartEnabled = _autoStartService.IsEnabled();
+        if (_settings.AutoStartEnabled)
+        {
+            _autoStartService.EnsureStartupArgumentIfPointingToCurrentProcess();
+        }
 
         _updateCoordinator = new AppUpdateCoordinator
         {
@@ -106,6 +121,17 @@ public partial class App : System.Windows.Application
                 strings.TrayUpdateAppliedTitle,
                 string.Format(CultureInfo.CurrentUICulture, strings.TrayUpdateAppliedBodyFormat, versionTag));
         }
+        else if (!isAutoStartLaunch)
+        {
+            var strings = LocalizationService.GetStrings(_settings.Language);
+            var body = _settings.FollowTypingCaret
+                ? strings.TrayStartedCompanionBody
+                : strings.TrayStartedOverlayBody;
+            _trayManager.ShowBalloonNotification(
+                strings.TrayStartedTitle,
+                body,
+                clickAction: TrayBalloonClickAction.OpenSettings);
+        }
 
         _updateCoordinator.ConfigureAutoCheck(_settings.AutoCheckUpdates);
     }
@@ -137,6 +163,18 @@ public partial class App : System.Windows.Application
 
         _updateCoordinator?.Dispose();
         _updateCoordinator = null;
+
+        if (_activateExistingWaitHandle is not null)
+        {
+            _activateExistingWaitHandle.Unregister(waitObject: null);
+            _activateExistingWaitHandle = null;
+        }
+
+        if (_activateExistingEvent is not null)
+        {
+            _activateExistingEvent.Dispose();
+            _activateExistingEvent = null;
+        }
 
         if (_singleInstanceMutex is not null)
         {
@@ -181,7 +219,50 @@ public partial class App : System.Windows.Application
         return false;
     }
 
-    private void OpenSettingsWindow()
+    private void RegisterSingleInstanceActivationListener()
+    {
+        try
+        {
+            _activateExistingEvent = new EventWaitHandle(
+                initialState: false,
+                EventResetMode.AutoReset,
+                ActivateExistingEventName);
+            _activateExistingWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+                _activateExistingEvent,
+                (_, timedOut) =>
+                {
+                    if (!timedOut && !_isShuttingDown)
+                    {
+                        Dispatcher.BeginInvoke(() => OpenSettingsWindow(bringToFront: true));
+                    }
+                },
+                state: null,
+                millisecondsTimeOutInterval: Timeout.Infinite,
+                executeOnlyOnce: false);
+        }
+        catch
+        {
+        }
+    }
+
+    private static void SignalExistingInstance()
+    {
+        try
+        {
+            if (EventWaitHandle.TryOpenExisting(ActivateExistingEventName, out var existingEvent))
+            {
+                using (existingEvent)
+                {
+                    existingEvent.Set();
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void OpenSettingsWindow(bool bringToFront = false)
     {
         if (_settingsWindow is not null)
         {
@@ -190,7 +271,15 @@ public partial class App : System.Windows.Application
                 _settingsWindow.WindowState = WindowState.Normal;
             }
 
-            _settingsWindow.Activate();
+            if (bringToFront)
+            {
+                PulseWindowToForeground(_settingsWindow);
+            }
+            else
+            {
+                _settingsWindow.Activate();
+            }
+
             return;
         }
 
@@ -209,7 +298,23 @@ public partial class App : System.Windows.Application
 
         _overlayWindow?.SetSettingsPreviewActive(true);
         _settingsWindow.Show();
-        _settingsWindow.Activate();
+        if (bringToFront)
+        {
+            PulseWindowToForeground(_settingsWindow);
+        }
+        else
+        {
+            _settingsWindow.Activate();
+        }
+    }
+
+    private static void PulseWindowToForeground(Window window)
+    {
+        var previousTopmost = window.Topmost;
+        window.Topmost = true;
+        window.Activate();
+        window.Topmost = previousTopmost;
+        window.Focus();
     }
 
     private void TrimInactiveStickerCaches()
@@ -271,7 +376,7 @@ public partial class App : System.Windows.Application
                 strings.TrayUpdateAvailableBodyFormat,
                 result.LatestRelease.TagName,
                 result.CurrentVersion.TagString),
-            openUpdateOnClick: true);
+            clickAction: TrayBalloonClickAction.OpenUpdate);
     }
 
     private async void HandleManualUpdateCheckRequested(bool fromSettingsWindow)

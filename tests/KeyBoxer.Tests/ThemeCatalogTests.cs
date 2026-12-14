@@ -52,12 +52,12 @@ public sealed class ThemeCatalogTests
     }
 
     [Fact]
-    public void GetByIdOrDefault_ResolvesCaseInsensitivelyAndFallsBackToObsidian()
+    public void GetByIdOrDefault_ResolvesCaseInsensitivelyAndFallsBackToFrostedLight()
     {
         var neon = ThemeCatalog.GetByIdOrDefault("cyberneon");
         var fallback = ThemeCatalog.GetByIdOrDefault("unknown");
 
         Assert.Equal(ThemeCatalog.CyberNeonId, neon.Id);
-        Assert.Equal(ThemeCatalog.ObsidianId, fallback.Id);
+        Assert.Equal(ThemeCatalog.FrostedLightId, fallback.Id);
     }
 }

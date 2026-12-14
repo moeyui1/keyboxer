@@ -157,4 +157,64 @@ public sealed class CaretFollowPositionerTests
             leafState: CaretFollowPositioner.MsaaStateFocused,
             leafBounds: leaf));
     }
+
+    [Fact]
+    public void IsValidActiveMsaaCaret_AcceptsChromiumUnhydratedDocumentStubAndActiveTypingEditors()
+    {
+        var caret = new PixelRect(1548, 1866, 1549, 1902);
+
+        Assert.True(CaretFollowPositioner.IsValidActiveMsaaCaret(
+            caretState: 0,
+            caretBounds: caret,
+            hasFocusedLeaf: true,
+            leafRole: CaretFollowPositioner.MsaaRoleDocument,
+            leafState: 0x00000844,
+            leafBounds: default,
+            isUserTyping: false));
+
+        Assert.True(CaretFollowPositioner.IsValidActiveMsaaCaret(
+            caretState: 0,
+            caretBounds: caret,
+            hasFocusedLeaf: true,
+            leafRole: CaretFollowPositioner.MsaaRoleDocument,
+            leafState: CaretFollowPositioner.MsaaStateFocused | CaretFollowPositioner.MsaaStateReadOnly,
+            leafBounds: new PixelRect(0, 0, 3840, 2064),
+            isUserTyping: true));
+
+        Assert.True(CaretFollowPositioner.IsValidActiveMsaaCaret(
+            caretState: 0,
+            caretBounds: caret,
+            hasFocusedLeaf: false,
+            leafRole: 0,
+            leafState: 0,
+            leafBounds: default,
+            isUserTyping: true));
+
+        Assert.False(CaretFollowPositioner.IsValidActiveMsaaCaret(
+            caretState: 0,
+            caretBounds: caret,
+            hasFocusedLeaf: false,
+            leafRole: 0,
+            leafState: 0,
+            leafBounds: default,
+            isUserTyping: false));
+
+        Assert.True(CaretFollowPositioner.IsValidActiveMsaaCaret(
+            caretState: 0,
+            caretBounds: caret,
+            hasFocusedLeaf: true,
+            leafRole: CaretFollowPositioner.MsaaRolePane,
+            leafState: CaretFollowPositioner.MsaaStateFocused,
+            leafBounds: new PixelRect(1000, 1800, 2600, 1960),
+            isUserTyping: true));
+
+        Assert.False(CaretFollowPositioner.IsValidActiveMsaaCaret(
+            caretState: 0,
+            caretBounds: caret,
+            hasFocusedLeaf: true,
+            leafRole: CaretFollowPositioner.MsaaRoleText,
+            leafState: CaretFollowPositioner.MsaaStateFocused | CaretFollowPositioner.MsaaStateReadOnly,
+            leafBounds: new PixelRect(1000, 1800, 2600, 1960),
+            isUserTyping: true));
+    }
 }

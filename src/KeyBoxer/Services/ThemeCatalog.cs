@@ -12,6 +12,19 @@ public static class ThemeCatalog
     public static readonly IReadOnlyList<ThemePreset> Themes =
     [
         new ThemePreset(
+            Id: FrostedLightId,
+            DisplayName: "Frosted Light 雾面浅白",
+            Description: "浅白半透底 · 深灰数字 · 轻盈边界",
+            BackgroundHex: "#F8FAFC",
+            BackgroundOpacity: 0.60,
+            ForegroundHex: "#1E293B",
+            BorderHex: "#0F172A",
+            BorderOpacity: 0.12,
+            BorderThickness: 1.0,
+            TextShadowHex: "#FFFFFF",
+            TextShadowOpacity: 0.0,
+            TextShadowBlurRadius: 0.0),
+        new ThemePreset(
             Id: ObsidianId,
             DisplayName: "Obsidian 曜石暗黑",
             Description: "暗黑半透底 · 亮白数字 · 细微描边",
@@ -37,19 +50,6 @@ public static class ThemeCatalog
             TextShadowHex: "#000000",
             TextShadowOpacity: 0.95,
             TextShadowBlurRadius: 5.0),
-        new ThemePreset(
-            Id: FrostedLightId,
-            DisplayName: "Frosted Light 雾面浅白",
-            Description: "浅白半透底 · 深灰数字 · 轻盈边界",
-            BackgroundHex: "#F8FAFC",
-            BackgroundOpacity: 0.60,
-            ForegroundHex: "#1E293B",
-            BorderHex: "#0F172A",
-            BorderOpacity: 0.12,
-            BorderThickness: 1.0,
-            TextShadowHex: "#FFFFFF",
-            TextShadowOpacity: 0.0,
-            TextShadowBlurRadius: 0.0),
         new ThemePreset(
             Id: CyberNeonId,
             DisplayName: "Cyber Neon 赛博霓虹",

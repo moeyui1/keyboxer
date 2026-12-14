@@ -24,7 +24,7 @@
 
 - **3-Part Modular Layout** — Independently configure **1. Sticker** (`Off / Animated Mood Emoji / Dynamic Flame`), **2. APM Meter** (`Off / Crisp Digits / Dynamic 0–400 Progress Bar / Number + Bar`, `"APM"` unit, speed colors, sliding window, repeat filtering), and **3. Chart** (`Off / 3h Peak Sparkline`). Mix and match freely — even run a standalone burning flame or overdrive turbo bar.
 - **Dynamic 0–400 Progress Bar & Overdrive Overflow** — Replaces or accompanies APM digits with an animated color-shifting progress bar (5 speed tiers + scrolling energy shimmer); pushing past **`400 APM`** pins the gauge at full with a pulsing pressure bulge, outer energy halo, micro-tremble, and bursting sparks overflowing off the right end.
-- **Real Windows 11 Frosted Glass (Acrylic)** — Hardware-composited DWM Acrylic blur-behind with native rounded corners that dynamically tints to your chosen background color & opacity (`0.55 ms/move` during 60fps spring glides), automatically pausing during edge-collapse and transparent theme.
+- **Real Windows 11 Frosted Glass (Acrylic + RDP Fallback)** — Ships out of the box with **Frosted Light + Animated Mood Emoji + APM**; renders pixel-exact native Win11 DWM Acrylic blur-behind with a single specular glass rim locally, and automatically falls back to a clean translucent frosted-sheen surface in Windows Remote Desktop (RDP), Windows 10, or when Windows transparency effects are disabled.
 - **Dynamic Flame Sticker** — Smolders as a glowing ember with a delicate rising wisp of smoke when idle (`0 APM`), then ignites the moment you type and grows upward continuously into a blazing, spark-throwing white-hot inferno (`0.75x → 2.05x` phase-smooth playback).
 - **30fps Animated Mood Emojis** — Embedded [Google Noto Animated Emojis](https://googlefonts.github.io/noto-emoji-animation/) (`CC BY 4.0`) that escalate from sleepy idle (`😴`) to raging fury (`🤬`) with stage pop transitions and anger tremble.
 - **Zero-Keylogging Raw Input Capture** — Listens passively via Win32 Raw Input (`RIDEV_INPUTSINK`). Only counts physical key-press timestamps; typed characters are never stored, logged, or displayed.
@@ -77,6 +77,7 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 | `KeyBoxer-v*-win-x64-portable.zip` | Smallest footprint if .NET 9 Desktop Runtime is already installed | .NET 9 Desktop Runtime |
 
 ### Basic Controls
+- **Clear launch feedback**: Manually launching `KeyBoxer.exe` shows a clickable tray notification (while Windows auto-start launches silently with `--startup`); double-clicking `KeyBoxer.exe` while already running brings the Settings window and live overlay preview straight to the foreground.
 - **Drag freely**: Hold left-click anywhere on the pill to reposition; move near any screen edge for automatic magnetic snapping.
 - **Input Companion Mode *(Default)***: KeyBoxer floats cleanly above your active typing cursor across apps (switching from Codex to Notepad follows seamlessly with 60fps spring glides for nearby moves and silky directional fade-glide for large cross-screen spans, avoiding IME candidate boxes below, with automatic click-through). When no text focus remains or after **5 seconds** without typing, it gently fades out right in place (`0%` idle CPU).
 - **Edge auto-hide mode**: Disable **Input Companion Mode** in Settings or the tray menu to keep KeyBoxer pinned anywhere on screen (or docked to any screen edge, auto-collapsing into a clickable chevron tab after 20 seconds of idle).
@@ -100,7 +101,7 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 
 ## Live Settings Panel
 
-All theme, color, opacity (`0%–100%`, default `60%`), size (`Small / Medium / Large`), display mode, and rule adjustments take effect immediately and persist atomically to `%APPDATA%\KeyBoxer\settings.json` (with 3h peak history stored in `%APPDATA%\KeyBoxer\peak-history.json`).
+Ships with `Frosted Light` *(default)*, `Obsidian`, `Transparent`, and `Cyber Neon` presets (`60%` frosted glass + Mood Emoji + APM out of the box). All theme, color, opacity (`0%–100%`), size (`Small / Medium / Large`), display mode, and rule adjustments take effect immediately and persist atomically to `%APPDATA%\KeyBoxer\settings.json` (with 3h peak history stored in `%APPDATA%\KeyBoxer\peak-history.json`).
 
 <div align="center">
   <img src="docs/assets/settings-preview-en.png" alt="KeyBoxer Settings Window" width="420" />
