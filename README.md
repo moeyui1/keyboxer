@@ -148,6 +148,13 @@ Pushing a semantic version tag (`v*`, e.g. `v1.0.0`) automatically triggers [`.g
 - **No kernel driver, no DLL injection, no focus stealing**: KeyBoxer installs no filter driver, never injects into DirectX/Vulkan rendering pipelines (anti-cheat friendly), uses `WS_EX_NOACTIVATE` so it never steals focus, and unregisters cleanly with `RIDEV_REMOVE` on exit.
 - **Zero gaming GPU/render contention**: Overlay rendering uses `RenderMode.SoftwareOnly` (no D3D9 GPU device), reuses a pre-allocated 128-byte buffer per Raw Input packet, and automatically hides & stops its render timer during fullscreen games.
 
+### Why might Windows SmartScreen or Defender warn on a freshly downloaded Release?
+
+KeyBoxer is a free, open-source project without a commercial Authenticode code-signing certificate yet. Because it passively listens to keyboard cadence via Win32 Raw Input, newly published unsigned hashes can trigger Windows SmartScreen or conservative Defender ML heuristics.
+
+- **Built-in false-positive hardening**: Starting in `v1.7.4`, KeyBoxer embeds complete PE `VS_VERSION_INFO` metadata, multi-size icons, and an explicit `asInvoker` Win10/11 `app.manifest`, uses a standard Windows Startup-folder `.lnk` shortcut instead of `HKCU\...\Run` registry writes, and disables aggressive debug-symbol stripping and single-file compression.
+- **Verify before running**: Every Release is built transparently by GitHub Actions with `SHA256SUMS.txt`, and you can always inspect the source or build locally with `dotnet build`.
+
 ---
 
 ## Credits & License

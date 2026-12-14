@@ -148,6 +148,13 @@ dotnet build KeyBoxer.sln -c Release
 - **无驱动、无注入、不抢焦点**：不安装内核过滤驱动，不注入 DirectX/Vulkan 渲染管线（不触碰游戏反作弊），悬浮窗带有 `WS_EX_NOACTIVATE` 绝不抢占输入焦点，退出时通过 `RIDEV_REMOVE` 干净注销监听。
 - **游戏时零渲染争抢**：回调复用 128 字节预分配缓冲区，窗口采用 `RenderMode.SoftwareOnly` 不占 GPU，全屏游戏时自动隐藏并暂停渲染定时器（CPU / GPU 渲染开销均为 `0%`）。
 
+### 为什么从 GitHub 下载后 Windows SmartScreen / Defender 可能会弹出提示？
+
+KeyBoxer 是免费开源软件，目前尚未购买商业 Authenticode 代码签名证书；且程序需要通过 Win32 Raw Input 被动统计键盘节奏，新发布版本的未签名 `.exe` 容易被 SmartScreen 或 Defender 机器学习引擎保守拦截。
+
+- **防误报工程优化**：`v1.7.4+` 已完整嵌入 Windows PE 版本元数据、多尺寸图标与 `asInvoker` Win10/11 清单（`app.manifest`），将开机自启从写入 `HKCU\...\Run` 注册表改为标准启动文件夹 `.lnk` 快捷方式，并取消 Release 符号强裁剪与单文件压缩，最大限度降低启发式误报。
+- **完整性校验**：每个 Release 都由 GitHub Actions 自动构建并附带 `SHA256SUMS.txt`，可在运行前对照校验压缩包哈希，或直接拉取源码用 `dotnet build` 本地编译。
+
 ---
 
 ## 致谢与协议

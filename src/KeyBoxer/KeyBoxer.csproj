@@ -8,11 +8,19 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>KeyBoxer</AssemblyName>
     <RootNamespace>KeyBoxer</RootNamespace>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.7.3</Version>
+    <Version>1.7.4</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>Assets\KeyBoxer.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <KeyBoxerDistribution Condition="'$(KeyBoxerDistribution)' == ''">dev</KeyBoxerDistribution>
+    <AssemblyTitle>KeyBoxer - Keyboard APM Desktop Overlay</AssemblyTitle>
     <Product>KeyBoxer</Product>
+    <Company>moeyui1</Company>
+    <Authors>moeyui1</Authors>
+    <Copyright>Copyright (c) 2026 moeyui1 (MIT License)</Copyright>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Description>Lightweight native Windows keyboard APM desktop overlay with 3h sparkline and animated mood emojis.</Description>
     <RepositoryUrl>https://github.com/moeyui1/keyboxer</RepositoryUrl>
     <ServerGarbageCollection>false</ServerGarbageCollection>

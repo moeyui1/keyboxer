@@ -48,8 +48,10 @@ jobs:
             --self-contained true `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:DebugType=none `
-            -p:DebugSymbols=false `
+            -p:EnableCompressionInSingleFile=false `
+            -p:PublishTrimmed=false `
+            -p:DebugType=embedded `
+            -p:DebugSymbols=true `
             -p:Version=${{ env.RELEASE_VERSION }} `
             -p:KeyBoxerDistribution=standalone `
             -o publish/standalone
@@ -61,8 +63,10 @@ jobs:
             -r win-x64 `
             --self-contained false `
             -p:PublishSingleFile=true `
-            -p:DebugType=none `
-            -p:DebugSymbols=false `
+            -p:EnableCompressionInSingleFile=false `
+            -p:PublishTrimmed=false `
+            -p:DebugType=embedded `
+            -p:DebugSymbols=true `
             -p:Version=${{ env.RELEASE_VERSION }} `
             -p:KeyBoxerDistribution=portable `
             -o publish/portable
