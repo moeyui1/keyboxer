@@ -33,7 +33,7 @@ public sealed class LocalizationServiceTests
         Assert.False(en.IsChinese);
         Assert.NotEqual(zh.SettingsHeader, en.SettingsHeader);
         Assert.NotEqual(zh.MenuOpenSettings, en.MenuOpenSettings);
-        Assert.NotEqual(zh.ButtonDone, en.ButtonDone);
+        Assert.NotEqual(zh.AutoSavedStatus, en.AutoSavedStatus);
         Assert.False(string.IsNullOrWhiteSpace(en.CheckIgnoreRepeatedKey));
         Assert.False(string.IsNullOrWhiteSpace(zh.CheckIgnoreRepeatedKey));
         Assert.NotEqual(zh.MenuCheckForUpdates, en.MenuCheckForUpdates);

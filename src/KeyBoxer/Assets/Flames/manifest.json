@@ -1,7 +1,7 @@
 {
   "source": "Derived from Google Noto Animated Emoji 1f525 (https://googlefonts.github.io/noto-emoji-animation/)",
   "license": "CC BY 4.0",
-  "frameSize": 96,
+  "frameSize": 72,
   "columns": 8,
   "tiers": {
     "Ember": {

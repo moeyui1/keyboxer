@@ -1,7 +1,7 @@
 {
   "source": "Google Noto Animated Emoji (https://googlefonts.github.io/noto-emoji-animation/)",
   "license": "CC BY 4.0",
-  "frameSize": 96,
+  "frameSize": 72,
   "columns": 8,
   "stages": {
     "Idle": {

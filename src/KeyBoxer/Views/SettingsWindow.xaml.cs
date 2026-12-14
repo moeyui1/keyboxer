@@ -24,6 +24,7 @@ public partial class SettingsWindow : Window
     private UpdateCheckResult _updateStatus;
     private bool? _lastBuiltIsChinese;
     private bool _isSyncingUi;
+    private readonly System.Windows.Threading.DispatcherTimer _opacitySaveDebounceTimer;
 
     public SettingsWindow(AppSettings currentSettings, UpdateCheckResult? initialUpdateResult = null)
     {
@@ -36,6 +37,18 @@ public partial class SettingsWindow : Window
             UpdateCheckStatus.Idle,
             AppVersionInfo.GetCurrentVersion(),
             AppVersionInfo.DetectDistributionChannel());
+        _opacitySaveDebounceTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(180)
+        };
+        _opacitySaveDebounceTimer.Tick += (_, _) =>
+        {
+            _opacitySaveDebounceTimer.Stop();
+            if (!_isSyncingUi)
+            {
+                NotifySettingsChanged(persist: true);
+            }
+        };
 
         BuildColorSwatches();
         BuildLanguageRadios();
@@ -169,7 +182,7 @@ public partial class SettingsWindow : Window
         AutoCheckUpdatesCheckBox.Content = strings.CheckAutoCheckUpdates;
         ResetAppearanceButton.Content = strings.ButtonResetAppearance;
         ResetPositionButton.Content = strings.ButtonResetPosition;
-        CloseButton.Content = strings.ButtonDone;
+        AutoSaveStatusText.Text = strings.AutoSavedStatus;
     }
 
     private void BuildThemeButtons(LocalizedStrings strings)
@@ -718,12 +731,15 @@ public partial class SettingsWindow : Window
         OpacityPercentText.Text = $"{percent}%";
         UpdateColorPreviewSwatch(_workingSettings.BackgroundColorHex, _workingSettings.BackgroundOpacity);
         NotifySettingsChanged(persist: false);
+        _opacitySaveDebounceTimer.Stop();
+        _opacitySaveDebounceTimer.Start();
     }
 
     private void OpacitySlider_CommitRequested(object sender, MouseButtonEventArgs args)
     {
         if (!_isSyncingUi)
         {
+            _opacitySaveDebounceTimer.Stop();
             NotifySettingsChanged(persist: true);
         }
     }
@@ -732,6 +748,7 @@ public partial class SettingsWindow : Window
     {
         if (!_isSyncingUi)
         {
+            _opacitySaveDebounceTimer.Stop();
             NotifySettingsChanged(persist: true);
         }
     }
@@ -993,9 +1010,18 @@ public partial class SettingsWindow : Window
         ResetPositionRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    private void CloseButton_Click(object sender, RoutedEventArgs args)
+    private void SettingsWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs args)
     {
-        NotifySettingsChanged(persist: true);
-        Close();
+        if (args.Key == Key.Escape && !HexColorTextBox.IsKeyboardFocused)
+        {
+            args.Handled = true;
+            Close();
+        }
+    }
+
+    protected override void OnClosed(EventArgs args)
+    {
+        _opacitySaveDebounceTimer.Stop();
+        base.OnClosed(args);
     }
 }

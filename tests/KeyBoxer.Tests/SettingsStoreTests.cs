@@ -26,7 +26,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(0.60, settings.BackgroundOpacity, precision: 5);
         Assert.True(settings.EnableFrostedGlass);
         Assert.Equal(10, settings.WindowSeconds);
-        Assert.Equal(OverlaySizePreset.Medium, settings.SizePreset);
+        Assert.Equal(OverlaySizePreset.Small, settings.SizePreset);
         Assert.Equal(OverlayFontPreset.Outfit, settings.FontPreset);
         Assert.Equal(AppLanguage.Auto, settings.Language);
         Assert.Equal(OverlayStickerMode.MoodEmoji, settings.StickerMode);

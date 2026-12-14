@@ -111,7 +111,7 @@ public sealed record LocalizedStrings(
     string ButtonInstallAndRestart,
     string ButtonResetAppearance,
     string ButtonResetPosition,
-    string ButtonDone);
+    string AutoSavedStatus);
 
 public static class LocalizationService
 {
@@ -139,7 +139,7 @@ public static class LocalizationService
         MenuExit: "退出",
         SettingsWindowTitle: "KeyBoxer 外观与设置",
         SettingsHeader: "KeyBoxer 外观与设置",
-        SettingsSubtitle: "修改实时生效于悬浮窗 · 仅统计按键频率，不记录任何输入内容",
+        SettingsSubtitle: "修改实时生效并自动保存 · 仅统计按键频率，不记录任何输入内容",
         SectionThemes: "内置配色主题",
         SectionBackgroundAndSize: "背景色、透明度与整体尺寸",
         ButtonColorPicker: "取色器...",
@@ -223,7 +223,7 @@ public static class LocalizationService
         ButtonInstallAndRestart: "立即更新并重启",
         ButtonResetAppearance: "恢复默认外观",
         ButtonResetPosition: "重置窗口位置",
-        ButtonDone: "完成");
+        AutoSavedStatus: "✓ 实时生效 · 自动保存");
 
     private static readonly LocalizedStrings EnglishStrings = new(
         IsChinese: false,
@@ -249,7 +249,7 @@ public static class LocalizationService
         MenuExit: "Exit",
         SettingsWindowTitle: "KeyBoxer Appearance & Settings",
         SettingsHeader: "KeyBoxer Settings",
-        SettingsSubtitle: "Changes apply live · Counts key rhythm only, never logs typed text",
+        SettingsSubtitle: "Changes apply & auto-save live · Counts key rhythm only, never logs text",
         SectionThemes: "Built-in Themes",
         SectionBackgroundAndSize: "Background, Opacity & Size",
         ButtonColorPicker: "Picker...",
@@ -333,7 +333,7 @@ public static class LocalizationService
         ButtonInstallAndRestart: "Update & Restart",
         ButtonResetAppearance: "Reset Style",
         ButtonResetPosition: "Reset Position",
-        ButtonDone: "Done");
+        AutoSavedStatus: "✓ Auto-saved live");
 
     public static AppLanguage ResolveEffectiveLanguage(AppLanguage configured, CultureInfo? systemCulture = null)
     {

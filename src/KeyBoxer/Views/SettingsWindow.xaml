@@ -11,7 +11,8 @@
         Foreground="#F1F5F9"
         FontFamily="/KeyBoxer;component/Assets/Fonts/#Outfit, Segoe UI Variable Text, Microsoft YaHei UI"
         UseLayoutRounding="True"
-        SnapsToDevicePixels="True">
+        SnapsToDevicePixels="True"
+        PreviewKeyDown="SettingsWindow_PreviewKeyDown">
     <Window.Resources>
         <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12.5" />
@@ -185,20 +186,36 @@
         </Style>
     </Window.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="18,16,18,16">
-            <StackPanel Margin="0,0,0,12">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="#13161C"
+                BorderBrush="#222836"
+                BorderThickness="0,0,0,1"
+                Padding="18,14,18,11">
+            <StackPanel>
                 <TextBlock x:Name="HeaderTitleText"
                            Text="KeyBoxer 外观与设置"
                            FontSize="18"
                            FontWeight="SemiBold"
                            Foreground="#F8FAFC" />
                 <TextBlock x:Name="HeaderSubtitleText"
-                           Text="修改实时生效于悬浮窗 · 仅统计按键频率，不记录任何输入内容"
+                           Text="修改实时生效并自动保存 · 仅统计按键频率，不记录任何输入内容"
                            FontSize="12"
                            Foreground="#94A3B8"
                            Margin="0,3,0,0" />
             </StackPanel>
+        </Border>
+
+        <ScrollViewer x:Name="SettingsScrollViewer"
+                      Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="18,12,18,8">
 
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
@@ -474,7 +491,15 @@
                 </StackPanel>
             </Border>
 
-            <Grid Margin="0,2,0,0">
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2"
+                Background="#151921"
+                BorderBrush="#222836"
+                BorderThickness="0,1,0,0"
+                Padding="18,10,18,12">
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -493,13 +518,15 @@
                         Margin="8,0,0,0"
                         Style="{StaticResource ActionButtonStyle}"
                         Click="ResetPositionButton_Click" />
-                <Button x:Name="CloseButton"
-                        Grid.Column="3"
-                        Content="完成"
-                        MinWidth="78"
-                        Style="{StaticResource PrimaryButtonStyle}"
-                        Click="CloseButton_Click" />
+                <TextBlock x:Name="AutoSaveStatusText"
+                           Grid.Column="3"
+                           Text="✓ 实时生效 · 自动保存"
+                           FontSize="11.5"
+                           FontWeight="Medium"
+                           Foreground="#34D399"
+                           Opacity="0.9"
+                           VerticalAlignment="Center" />
             </Grid>
-        </StackPanel>
-    </ScrollViewer>
+        </Border>
+    </Grid>
 </Window>

@@ -15,7 +15,7 @@ public sealed class AppSettings
     public string BackgroundColorHex { get; set; } = "#F8FAFC";
     public double BackgroundOpacity { get; set; } = DefaultBackgroundOpacity;
     public bool EnableFrostedGlass { get; set; } = true;
-    public OverlaySizePreset SizePreset { get; set; } = OverlaySizePreset.Medium;
+    public OverlaySizePreset SizePreset { get; set; } = OverlaySizePreset.Small;
     public OverlayFontPreset FontPreset { get; set; } = OverlayFontPreset.Outfit;
     public AppLanguage Language { get; set; } = AppLanguage.Auto;
     public OverlayStickerMode StickerMode { get; set; } = OverlayStickerMode.MoodEmoji;
@@ -72,7 +72,7 @@ public sealed class AppSettings
             BackgroundColorHex = defaultTheme.BackgroundHex,
             BackgroundOpacity = defaultTheme.BackgroundOpacity,
             EnableFrostedGlass = true,
-            SizePreset = OverlaySizePreset.Medium,
+            SizePreset = OverlaySizePreset.Small,
             FontPreset = OverlayFontPreset.Outfit,
             Language = AppLanguage.Auto,
             StickerMode = OverlayStickerMode.MoodEmoji,
@@ -175,7 +175,7 @@ public sealed class AppSettings
 
         if (!Enum.IsDefined(SizePreset))
         {
-            SizePreset = OverlaySizePreset.Medium;
+            SizePreset = OverlaySizePreset.Small;
         }
 
         if (!Enum.IsDefined(FontPreset))
