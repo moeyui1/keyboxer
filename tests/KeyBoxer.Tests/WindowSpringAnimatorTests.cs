@@ -69,4 +69,24 @@ public sealed class WindowSpringAnimatorTests
         Assert.Equal(200, longPlan.DepartTarget.Top, precision: 3);
         Assert.Equal(200, longPlan.ArriveStart.Top, precision: 3);
     }
+
+    [Fact]
+    public void PlanTransition_ScalesThresholdsWhenAnimatingInPhysicalPixels()
+    {
+        var shortInPhysical = WindowSpringAnimator.PlanTransition(
+            new WindowPoint(100, 100),
+            new WindowPoint(600, 100),
+            coordinateScale: 2.0);
+
+        Assert.False(shortInPhysical.UsePortal);
+
+        var longInPhysical = WindowSpringAnimator.PlanTransition(
+            new WindowPoint(100, 100),
+            new WindowPoint(1200, 100),
+            coordinateScale: 2.0);
+
+        Assert.True(longInPhysical.UsePortal);
+        Assert.Equal(100 + WindowSpringAnimator.PortalDepartDistanceDip * 2.0, longInPhysical.DepartTarget.Left, precision: 3);
+        Assert.Equal(1200 - WindowSpringAnimator.PortalArriveDistanceDip * 2.0, longInPhysical.ArriveStart.Left, precision: 3);
+    }
 }

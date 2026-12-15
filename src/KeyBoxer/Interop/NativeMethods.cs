@@ -34,6 +34,10 @@ internal static class NativeMethods
     internal const uint SwpNoActivate = 0x0010;
 
     internal const uint MonitorDefaultToNearest = 0x00000002;
+    internal const int MdtEffectiveDpi = 0;
+    internal const int DpiAwarenessUnaware = 0;
+    internal const int DpiAwarenessSystemAware = 1;
+    internal const int DpiAwarenessPerMonitorAware = 2;
     internal const int SmRemoteSession = 0x1000;
     internal const int SmRemoteControl = 0x2001;
     internal const int DwmwaExtendedFrameBounds = 9;
@@ -256,9 +260,38 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     internal static extern IntPtr MonitorFromWindow(IntPtr windowHandle, uint flags);
 
+    [DllImport("user32.dll")]
+    internal static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+
     [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetMonitorInfo(IntPtr monitorHandle, ref MonitorInfo monitorInfo);
+
+    [DllImport("shcore.dll")]
+    internal static extern int GetDpiForMonitor(
+        IntPtr monitorHandle,
+        int dpiType,
+        out uint dpiX,
+        out uint dpiY);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetParent(IntPtr windowHandle);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool IsChild(IntPtr parentHandle, IntPtr childHandle);
+
+    [DllImport("user32.dll")]
+    internal static extern uint GetDpiForWindow(IntPtr windowHandle);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetWindowDpiAwarenessContext(IntPtr windowHandle);
+
+    [DllImport("user32.dll")]
+    internal static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct AccentPolicy

@@ -94,7 +94,7 @@ public partial class OverlayWindow : Window
     private CaretFollowPhase _caretFollowPhase = CaretFollowPhase.AtHome;
     private TimeSpan _lastCaretActivityTime = TimeSpan.MinValue;
     private TimeSpan? _caretLostSince;
-    private WindowPoint? _lastCaretCapsulePosition;
+    private WindowPoint? _lastCaretCapsulePixelPosition;
     private WindowPoint? _savedHomeWindowPoint;
     private bool _isSpringSubscribed;
     private TimeSpan _lastSpringRenderTime;
@@ -466,7 +466,7 @@ public partial class OverlayWindow : Window
     {
         StopSpringGlide();
         _caretLostSince = null;
-        _lastCaretCapsulePosition = null;
+        _lastCaretCapsulePixelPosition = null;
 
         var visual = MeasureVisualCapsule();
         var primaryWorkArea = GetPrimaryWorkArea();
@@ -477,7 +477,7 @@ public partial class OverlayWindow : Window
         Left = windowPoint.Left;
         Top = windowPoint.Top;
         _savedHomeWindowPoint = windowPoint;
-        _springAnimator.SnapTo(windowPoint);
+        _springAnimator.SnapTo(GetCurrentWindowPixelPosition());
         PositionCommitted?.Invoke(this, windowPoint);
         if (!_currentSettings.FollowTypingCaret || _isSettingsPreviewActive)
         {
@@ -552,6 +552,13 @@ public partial class OverlayWindow : Window
         base.OnClosed(args);
     }
 
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        _cachedScreenWorkAreas = null;
+        InvalidateMeasure();
+    }
+
     private static IntPtr MinMaxSubclassProc(
         IntPtr windowHandle,
         uint message,
@@ -575,7 +582,7 @@ public partial class OverlayWindow : Window
     {
         ApplyInitialPosition();
         _savedHomeWindowPoint = new WindowPoint(Left, Top);
-        _springAnimator.SnapTo(_savedHomeWindowPoint.Value);
+        _springAnimator.SnapTo(GetCurrentWindowPixelPosition());
         _isPositionInitialized = true;
         RefreshDockedEdge();
         _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
@@ -1145,7 +1152,7 @@ public partial class OverlayWindow : Window
 
         if (_currentSettings.FollowTypingCaret && !_isSettingsPreviewActive && !_isHiddenForFullscreen)
         {
-            _lastCaretCapsulePosition = null;
+            _lastCaretCapsulePixelPosition = null;
             if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
             {
                 _caretTracker?.RequestProbe();
@@ -1253,7 +1260,7 @@ public partial class OverlayWindow : Window
             {
                 _savedHomeWindowPoint = new WindowPoint(Left, Top);
                 _caretLostSince = null;
-                _lastCaretCapsulePosition = null;
+                _lastCaretCapsulePixelPosition = null;
                 if (_isEdgeCollapsed)
                 {
                     TransitionToEdgeExpanded(animate: false);
@@ -1276,7 +1283,7 @@ public partial class OverlayWindow : Window
             _caretTracker?.Dispose();
             _caretTracker = null;
             _caretLostSince = null;
-            _lastCaretCapsulePosition = null;
+            _lastCaretCapsulePixelPosition = null;
             ShowHomeForPreviewOrClassicMode();
             RefreshDockedEdge();
             _edgeAutoHide.ResetIdleTimer(_monotonicClock.Elapsed);
@@ -1294,7 +1301,7 @@ public partial class OverlayWindow : Window
         var homePoint = GetClampedHomeWindowPoint();
         Left = homePoint.Left;
         Top = homePoint.Top;
-        _springAnimator.SnapTo(homePoint);
+        _springAnimator.SnapTo(GetCurrentWindowPixelPosition());
 
         ClearEdgeAnimations();
         EdgeExpandHandle.Visibility = Visibility.Collapsed;
@@ -1353,7 +1360,17 @@ public partial class OverlayWindow : Window
             return;
         }
 
-        var caretDip = ConvertPixelRectToDip(caretPixelRect.Value);
+        var caretPx = new PixelRect(
+            caretPixelRect.Value.Left,
+            caretPixelRect.Value.Top,
+            caretPixelRect.Value.Right,
+            caretPixelRect.Value.Bottom);
+        var (targetWorkAreaPx, targetScaleX, targetScaleY) = ResolveTargetMonitorMetrics(caretPx);
+        var caretDip = new CaretDipRect(
+            caretPx.Left / targetScaleX,
+            caretPx.Top / targetScaleY,
+            caretPx.Width / targetScaleX,
+            caretPx.Height / targetScaleY);
         if (!caretDip.IsValid)
         {
             return;
@@ -1362,20 +1379,19 @@ public partial class OverlayWindow : Window
         _caretLostSince = null;
 
         var visual = MeasureVisualCapsule(forceLayout: false);
-        var primaryWorkArea = GetPrimaryWorkArea();
-        var allWorkAreas = GetAllScreenWorkAreas(primaryWorkArea);
-        var targetCapsule = CaretFollowPositioner.ComputeTargetCapsulePosition(
-            caretDip,
+        var targetCapsulePx = CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
+            caretPx,
             visual.Width,
             visual.Height,
-            allWorkAreas,
-            primaryWorkArea,
-            _lastCaretCapsulePosition);
+            targetWorkAreaPx,
+            targetScaleX,
+            targetScaleY,
+            _lastCaretCapsulePixelPosition);
 
-        _lastCaretCapsulePosition = targetCapsule;
-        var targetWindow = new WindowPoint(
-            targetCapsule.Left - visual.OffsetLeft,
-            targetCapsule.Top - visual.OffsetTop);
+        _lastCaretCapsulePixelPosition = targetCapsulePx;
+        var targetWindowPx = new WindowPoint(
+            Math.Round(targetCapsulePx.Left - visual.OffsetLeft * targetScaleX),
+            Math.Round(targetCapsulePx.Top - visual.OffsetTop * targetScaleY));
 
         if (_caretFollowPhase != CaretFollowPhase.CompanionVisible)
         {
@@ -1386,11 +1402,11 @@ public partial class OverlayWindow : Window
 
             _lastCaretActivityTime = now;
             _caretTracker?.SetTrackingActive(true);
-            RevealCompanionAtPosition(targetWindow, animate: true);
+            RevealCompanionAtPixelPosition(targetWindowPx, animate: true);
             return;
         }
 
-        StartSpringGlide(targetWindow, WindowSpringAnimator.CaretGlideSmoothTime);
+        StartSpringGlideInPixels(targetWindowPx, WindowSpringAnimator.CaretGlideSmoothTime, targetScaleX);
     }
 
     private void UpdateCaretFollowLifecycle()
@@ -1419,7 +1435,7 @@ public partial class OverlayWindow : Window
         }
     }
 
-    private void RevealCompanionAtPosition(WindowPoint targetWindow, bool animate)
+    private void RevealCompanionAtPixelPosition(WindowPoint targetWindowPx, bool animate)
     {
         var generation = ++_companionFadeGeneration;
         StopSpringGlide();
@@ -1452,8 +1468,8 @@ public partial class OverlayWindow : Window
         CapsuleBorder.Visibility = Visibility.Visible;
         CapsuleBorder.IsHitTestVisible = true;
 
-        ApplyAtomicWindowPosition(targetWindow, syncLogicalProperties: true);
-        _springAnimator.SnapTo(targetWindow);
+        ApplyAtomicWindowPixelPosition(targetWindowPx);
+        _springAnimator.SnapTo(targetWindowPx);
 
         if (!animate)
         {
@@ -1464,6 +1480,7 @@ public partial class OverlayWindow : Window
             if (!_isHiddenForFullscreen)
             {
                 Visibility = Visibility.Visible;
+                ApplyAtomicWindowPixelPosition(targetWindowPx);
                 AssertTopMost();
             }
 
@@ -1480,6 +1497,7 @@ public partial class OverlayWindow : Window
         if (!_isHiddenForFullscreen)
         {
             Visibility = Visibility.Visible;
+            ApplyAtomicWindowPixelPosition(targetWindowPx);
             AssertTopMost();
         }
 
@@ -1512,7 +1530,7 @@ public partial class OverlayWindow : Window
         StopSpringGlide();
         _caretFollowPhase = CaretFollowPhase.CompanionHidden;
         _caretLostSince = null;
-        _lastCaretCapsulePosition = null;
+        _lastCaretCapsulePixelPosition = null;
         _caretTracker?.SetTrackingActive(false);
         ApplyWindowClickThroughStyle(ResolveEffectiveClickThrough());
 
@@ -1571,41 +1589,45 @@ public partial class OverlayWindow : Window
         return new WindowPoint(clampedCapsule.Left - visual.OffsetLeft, clampedCapsule.Top - visual.OffsetTop);
     }
 
-    private void StartSpringGlide(WindowPoint targetWindowPoint, double smoothTimeSeconds, bool skipPortalDepart = false)
+    private void StartSpringGlideInPixels(
+        WindowPoint targetWindowPixelPoint,
+        double smoothTimeSeconds,
+        double targetDpiScale,
+        bool skipPortalDepart = false)
     {
-        var currentPosition = new WindowPoint(Left, Top);
+        var currentPosition = GetCurrentWindowPixelPosition();
         if (_isPortalTransitionActive)
         {
-            _portalFinalTarget = targetWindowPoint;
+            _portalFinalTarget = targetWindowPixelPoint;
             if (_portalPhase == 1)
             {
-                _portalSegmentEnd = targetWindowPoint;
+                _portalSegmentEnd = targetWindowPixelPoint;
             }
             else
             {
-                var updatedPlan = WindowSpringAnimator.PlanTransition(currentPosition, targetWindowPoint);
+                var updatedPlan = WindowSpringAnimator.PlanTransition(currentPosition, targetWindowPixelPoint, targetDpiScale);
                 _portalArriveStart = updatedPlan.UsePortal ? updatedPlan.ArriveStart : currentPosition;
             }
 
             return;
         }
 
-        var portalPlan = WindowSpringAnimator.PlanTransition(currentPosition, targetWindowPoint);
+        var portalPlan = WindowSpringAnimator.PlanTransition(currentPosition, targetWindowPixelPoint, targetDpiScale);
         if (portalPlan.UsePortal)
         {
             BeginPortalTransition(
                 currentPosition,
                 portalPlan.DepartTarget,
                 portalPlan.ArriveStart,
-                targetWindowPoint,
+                targetWindowPixelPoint,
                 skipDepart: skipPortalDepart);
             return;
         }
 
-        _springAnimator.AnimateTo(currentPosition, targetWindowPoint, smoothTimeSeconds);
+        _springAnimator.AnimateTo(currentPosition, targetWindowPixelPoint, smoothTimeSeconds);
         if (!_springAnimator.IsRunning)
         {
-            ApplyAtomicWindowPosition(targetWindowPoint, syncLogicalProperties: true);
+            ApplyAtomicWindowPixelPosition(targetWindowPixelPoint);
             return;
         }
 
@@ -1634,7 +1656,7 @@ public partial class OverlayWindow : Window
             _portalSegmentStart = arriveStart;
             _portalSegmentEnd = finalTarget;
             CapsuleBorder.Opacity = 0.0;
-            ApplyAtomicWindowPosition(arriveStart, syncLogicalProperties: false);
+            ApplyAtomicWindowPixelPosition(arriveStart);
         }
         else
         {
@@ -1671,7 +1693,7 @@ public partial class OverlayWindow : Window
             SyncFrostedGlassBackdrop();
         }
 
-        _springAnimator.SnapTo(new WindowPoint(Left, Top));
+        _springAnimator.SnapTo(GetCurrentWindowPixelPosition());
     }
 
     private void OnSpringCompositionRendering(object? sender, EventArgs args)
@@ -1704,7 +1726,7 @@ public partial class OverlayWindow : Window
         _lastSpringRenderTime = now;
         var nextPosition = _springAnimator.Step(deltaSeconds);
         var settled = !_springAnimator.IsRunning;
-        ApplyAtomicWindowPosition(nextPosition, syncLogicalProperties: settled);
+        ApplyAtomicWindowPixelPosition(nextPosition);
 
         if (settled)
         {
@@ -1725,7 +1747,7 @@ public partial class OverlayWindow : Window
             var pos = new WindowPoint(
                 _portalSegmentStart.Left + (_portalSegmentEnd.Left - _portalSegmentStart.Left) * easedT,
                 _portalSegmentStart.Top + (_portalSegmentEnd.Top - _portalSegmentStart.Top) * easedT);
-            ApplyAtomicWindowPosition(pos, syncLogicalProperties: false);
+            ApplyAtomicWindowPixelPosition(pos);
             CapsuleBorder.Opacity = Math.Clamp(1.0 - rawT, 0.0, 1.0);
 
             if (rawT >= 1.0)
@@ -1734,7 +1756,7 @@ public partial class OverlayWindow : Window
                 _portalPhaseStartTime = now;
                 _portalSegmentStart = _portalArriveStart;
                 _portalSegmentEnd = _portalFinalTarget;
-                ApplyAtomicWindowPosition(_portalSegmentStart, syncLogicalProperties: false);
+                ApplyAtomicWindowPixelPosition(_portalSegmentStart);
             }
 
             return;
@@ -1747,7 +1769,7 @@ public partial class OverlayWindow : Window
             _portalSegmentStart.Left + (_portalSegmentEnd.Left - _portalSegmentStart.Left) * arriveEasedT,
             _portalSegmentStart.Top + (_portalSegmentEnd.Top - _portalSegmentStart.Top) * arriveEasedT);
         var completed = arriveRawT >= 1.0;
-        ApplyAtomicWindowPosition(completed ? _portalFinalTarget : arrivePos, syncLogicalProperties: completed);
+        ApplyAtomicWindowPixelPosition(completed ? _portalFinalTarget : arrivePos);
         CapsuleBorder.Opacity = Math.Clamp(arriveEasedT, 0.0, 1.0);
 
         if (completed)
@@ -1765,57 +1787,98 @@ public partial class OverlayWindow : Window
         }
     }
 
-    private void ApplyAtomicWindowPosition(WindowPoint dipPoint, bool syncLogicalProperties)
+    private WindowPoint GetCurrentWindowPixelPosition()
     {
-        if (_windowHandle != IntPtr.Zero)
+        if (_windowHandle != IntPtr.Zero && NativeMethods.GetWindowRect(_windowHandle, out var nativeRect))
         {
-            var source = PresentationSource.FromVisual(this);
-            if (source?.CompositionTarget is not null)
-            {
-                var devicePoint = source.CompositionTarget.TransformToDevice.Transform(
-                    new System.Windows.Point(dipPoint.Left, dipPoint.Top));
-                NativeMethods.SetWindowPos(
-                    _windowHandle,
-                    IntPtr.Zero,
-                    (int)Math.Round(devicePoint.X),
-                    (int)Math.Round(devicePoint.Y),
-                    0,
-                    0,
-                    NativeMethods.SwpNoSize | NativeMethods.SwpNoZOrder | NativeMethods.SwpNoActivate);
-                if (!syncLogicalProperties)
-                {
-                    return;
-                }
-            }
+            return new WindowPoint(nativeRect.Left, nativeRect.Top);
         }
 
-        Left = dipPoint.Left;
-        Top = dipPoint.Top;
-    }
-
-    private CaretDipRect ConvertPixelRectToDip(CaretPixelRect pixelRect)
-    {
         var source = PresentationSource.FromVisual(this);
         if (source?.CompositionTarget is not null)
         {
-            var transform = source.CompositionTarget.TransformFromDevice;
-            var topLeft = transform.Transform(new System.Windows.Point(pixelRect.Left, pixelRect.Top));
-            var bottomRight = transform.Transform(new System.Windows.Point(pixelRect.Right, pixelRect.Bottom));
-            return new CaretDipRect(
-                topLeft.X,
-                topLeft.Y,
-                Math.Max(0.0, bottomRight.X - topLeft.X),
-                Math.Max(0.0, bottomRight.Y - topLeft.Y));
+            var devicePoint = source.CompositionTarget.TransformToDevice.Transform(new System.Windows.Point(Left, Top));
+            return new WindowPoint(devicePoint.X, devicePoint.Y);
+        }
+
+        return new WindowPoint(Left, Top);
+    }
+
+    private void ApplyAtomicWindowPixelPosition(WindowPoint pixelPoint)
+    {
+        if (_windowHandle != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(
+                _windowHandle,
+                IntPtr.Zero,
+                (int)Math.Round(pixelPoint.Left),
+                (int)Math.Round(pixelPoint.Top),
+                0,
+                0,
+                NativeMethods.SwpNoSize | NativeMethods.SwpNoZOrder | NativeMethods.SwpNoActivate);
+            return;
+        }
+
+        var source = PresentationSource.FromVisual(this);
+        if (source?.CompositionTarget is not null)
+        {
+            var dipPoint = source.CompositionTarget.TransformFromDevice.Transform(
+                new System.Windows.Point(pixelPoint.Left, pixelPoint.Top));
+            Left = dipPoint.X;
+            Top = dipPoint.Y;
+        }
+    }
+
+    private (PixelRect WorkAreaPx, double ScaleX, double ScaleY) ResolveTargetMonitorMetrics(PixelRect caretPx)
+    {
+        var anchor = new NativeMethods.NativePoint
+        {
+            X = caretPx.Left + caretPx.Width / 2,
+            Y = caretPx.Top + caretPx.Height / 2
+        };
+        var monitorHandle = NativeMethods.MonitorFromPoint(anchor, NativeMethods.MonitorDefaultToNearest);
+
+        var workAreaPx = default(PixelRect);
+        if (monitorHandle != IntPtr.Zero)
+        {
+            var monitorInfo = new NativeMethods.MonitorInfo
+            {
+                Size = Marshal.SizeOf<NativeMethods.MonitorInfo>()
+            };
+            if (NativeMethods.GetMonitorInfo(monitorHandle, ref monitorInfo))
+            {
+                workAreaPx = new PixelRect(
+                    monitorInfo.WorkArea.Left,
+                    monitorInfo.WorkArea.Top,
+                    monitorInfo.WorkArea.Right,
+                    monitorInfo.WorkArea.Bottom);
+            }
         }
 
         var dpi = VisualTreeHelper.GetDpi(this);
         var scaleX = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
         var scaleY = dpi.DpiScaleY > 0.0 ? dpi.DpiScaleY : 1.0;
-        return new CaretDipRect(
-            pixelRect.Left / scaleX,
-            pixelRect.Top / scaleY,
-            pixelRect.Width / scaleX,
-            pixelRect.Height / scaleY);
+
+        if (monitorHandle != IntPtr.Zero
+            && NativeMethods.GetDpiForMonitor(monitorHandle, NativeMethods.MdtEffectiveDpi, out var dpiX, out var dpiY) == 0
+            && dpiX >= 48
+            && dpiY >= 48)
+        {
+            scaleX = dpiX / 96.0;
+            scaleY = dpiY / 96.0;
+        }
+
+        if (workAreaPx.IsEmpty)
+        {
+            var primaryArea = SystemParameters.WorkArea;
+            workAreaPx = new PixelRect(
+                (int)Math.Round(primaryArea.Left * scaleX),
+                (int)Math.Round(primaryArea.Top * scaleY),
+                (int)Math.Round(primaryArea.Right * scaleX),
+                (int)Math.Round(primaryArea.Bottom * scaleY));
+        }
+
+        return (workAreaPx, scaleX, scaleY);
     }
 
     public void PreviewEdgeCollapsedState(DockedScreenEdge edge)

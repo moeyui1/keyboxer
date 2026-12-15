@@ -269,16 +269,13 @@ internal sealed class CaretPositionTracker : IDisposable
                 return null;
             }
 
-            var guiInfo = new NativeMethods.GuiThreadInfo
-            {
-                Size = Marshal.SizeOf<NativeMethods.GuiThreadInfo>()
-            };
-            var hasGuiInfo = NativeMethods.GetGUIThreadInfo(threadId, ref guiInfo);
+            var foregroundPhysicalRect = TryGetPhysicalWindowRect(foregroundHandle);
+            var hasGuiInfo = TryGetForegroundGuiThreadInfo(foregroundHandle, threadId, out var guiInfo);
             var nowMs = Environment.TickCount64;
             var lastTypingMs = Volatile.Read(ref _lastTypingTickMs);
             var isUserTyping = lastTypingMs != 0 && (nowMs - lastTypingMs) <= (long)ActiveTypingWindow.TotalMilliseconds;
 
-            if (hasGuiInfo && TryReadWin32Caret(guiInfo, nowMs, isUserTyping, out var win32Caret))
+            if (hasGuiInfo && TryReadWin32Caret(guiInfo, foregroundPhysicalRect, nowMs, isUserTyping, out var win32Caret))
             {
                 return win32Caret;
             }
@@ -287,17 +284,57 @@ internal sealed class CaretPositionTracker : IDisposable
                 ? guiInfo.FocusWindow
                 : foregroundHandle;
 
-            if (TryReadMsaaCaret(focusHandle, isUserTyping, out var msaaCaret))
+            var skipUia = ShouldSkipUiAutomationFallback(foregroundHandle);
+            CaretPixelRect? msaaCaretCandidate = null;
+            var msaaCaretFromChildWebView = false;
+            var msaaCaretWasRejectedOutOfBounds = false;
+            var msaaLeafWasEmpty = false;
+
+            foreach (var candidateWindow in EnumerateCaretCandidateWindows(focusHandle, foregroundHandle))
             {
-                return msaaCaret;
+                if (TryReadMsaaCaret(
+                    candidateWindow,
+                    foregroundPhysicalRect,
+                    isUserTyping,
+                    out var msaaCaret,
+                    out var leafWasEmpty,
+                    out var rejectedOutOfBounds))
+                {
+                    msaaCaretCandidate = msaaCaret;
+                    msaaLeafWasEmpty = leafWasEmpty;
+                    msaaCaretFromChildWebView = candidateWindow != foregroundHandle;
+                    break;
+                }
+
+                if (rejectedOutOfBounds)
+                {
+                    msaaCaretWasRejectedOutOfBounds = true;
+                }
             }
 
-            if (focusHandle != foregroundHandle && TryReadMsaaCaret(foregroundHandle, isUserTyping, out msaaCaret))
+            if (msaaCaretCandidate.HasValue)
             {
-                return msaaCaret;
+                if (!skipUia
+                    && (msaaCaretFromChildWebView || msaaLeafWasEmpty)
+                    && TryReadUiAutomationCaretThrottled(foregroundPhysicalRect, isUserTyping, out var uiaVerifiedCaret, out var uiaFocusedBounds))
+                {
+                    var msaaPixelBounds = new PixelRect(
+                        msaaCaretCandidate.Value.Left,
+                        msaaCaretCandidate.Value.Top,
+                        msaaCaretCandidate.Value.Right,
+                        msaaCaretCandidate.Value.Bottom);
+                    if ((!uiaFocusedBounds.IsEmpty && !CaretFollowPositioner.IsCaretInsideBounds(msaaPixelBounds, uiaFocusedBounds, tolerancePx: 32))
+                        || Math.Abs(msaaCaretCandidate.Value.Top - uiaVerifiedCaret.Top) > 72)
+                    {
+                        return uiaVerifiedCaret;
+                    }
+                }
+
+                return msaaCaretCandidate.Value;
             }
 
-            if (!ShouldSkipUiAutomationFallback(foregroundHandle) && TryReadUiAutomationCaretThrottled(isUserTyping, out var uiaCaret))
+            if ((!skipUia || msaaCaretWasRejectedOutOfBounds)
+                && TryReadUiAutomationCaretThrottled(foregroundPhysicalRect, isUserTyping, out var uiaCaret, out _))
             {
                 return uiaCaret;
             }
@@ -307,6 +344,135 @@ internal sealed class CaretPositionTracker : IDisposable
         catch
         {
             return null;
+        }
+    }
+
+    private static bool TryGetForegroundGuiThreadInfo(
+        IntPtr foregroundHandle,
+        uint foregroundThreadId,
+        out NativeMethods.GuiThreadInfo guiInfo)
+    {
+        var globalInfo = new NativeMethods.GuiThreadInfo
+        {
+            Size = Marshal.SizeOf<NativeMethods.GuiThreadInfo>()
+        };
+        if (NativeMethods.GetGUIThreadInfo(0, ref globalInfo))
+        {
+            var matchesForeground = globalInfo.ActiveWindow == foregroundHandle
+                || globalInfo.FocusWindow == foregroundHandle
+                || (globalInfo.FocusWindow != IntPtr.Zero && NativeMethods.IsChild(foregroundHandle, globalInfo.FocusWindow))
+                || (globalInfo.CaretWindow != IntPtr.Zero && NativeMethods.IsChild(foregroundHandle, globalInfo.CaretWindow));
+            if (matchesForeground)
+            {
+                guiInfo = globalInfo;
+                return true;
+            }
+        }
+
+        var threadInfo = new NativeMethods.GuiThreadInfo
+        {
+            Size = Marshal.SizeOf<NativeMethods.GuiThreadInfo>()
+        };
+        if (NativeMethods.GetGUIThreadInfo(foregroundThreadId, ref threadInfo))
+        {
+            guiInfo = threadInfo;
+            return true;
+        }
+
+        guiInfo = default;
+        return false;
+    }
+
+    private static IEnumerable<IntPtr> EnumerateCaretCandidateWindows(IntPtr focusHandle, IntPtr foregroundHandle)
+    {
+        var yielded = new List<IntPtr>(6);
+        var current = focusHandle;
+        for (var depth = 0; depth < 5 && current != IntPtr.Zero; depth++)
+        {
+            if (!yielded.Contains(current))
+            {
+                yielded.Add(current);
+                yield return current;
+            }
+
+            if (current == foregroundHandle)
+            {
+                break;
+            }
+
+            current = NativeMethods.GetParent(current);
+        }
+
+        if (foregroundHandle != IntPtr.Zero && !yielded.Contains(foregroundHandle))
+        {
+            yield return foregroundHandle;
+        }
+    }
+
+    private static PixelRect TryGetPhysicalWindowRect(IntPtr windowHandle)
+    {
+        if (windowHandle == IntPtr.Zero || !NativeMethods.GetWindowRect(windowHandle, out var nativeRect))
+        {
+            return default;
+        }
+
+        return nativeRect.Right > nativeRect.Left && nativeRect.Bottom > nativeRect.Top
+            ? new PixelRect(nativeRect.Left, nativeRect.Top, nativeRect.Right, nativeRect.Bottom)
+            : default;
+    }
+
+    private static bool TryGetLogicalToPhysicalMapping(
+        IntPtr windowHandle,
+        out PixelRect logicalWindowRect,
+        out PixelRect physicalWindowRect)
+    {
+        logicalWindowRect = default;
+        physicalWindowRect = TryGetPhysicalWindowRect(windowHandle);
+        if (physicalWindowRect.IsEmpty)
+        {
+            return false;
+        }
+
+        var windowDpiContext = NativeMethods.GetWindowDpiAwarenessContext(windowHandle);
+        if (windowDpiContext == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var awareness = NativeMethods.GetAwarenessFromDpiAwarenessContext(windowDpiContext);
+        if (awareness == NativeMethods.DpiAwarenessPerMonitorAware)
+        {
+            return false;
+        }
+
+        var previousContext = NativeMethods.SetThreadDpiAwarenessContext(windowDpiContext);
+        if (previousContext == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!NativeMethods.GetWindowRect(windowHandle, out var rawLogicalRect))
+            {
+                return false;
+            }
+
+            if (rawLogicalRect.Right <= rawLogicalRect.Left || rawLogicalRect.Bottom <= rawLogicalRect.Top)
+            {
+                return false;
+            }
+
+            logicalWindowRect = new PixelRect(
+                rawLogicalRect.Left,
+                rawLogicalRect.Top,
+                rawLogicalRect.Right,
+                rawLogicalRect.Bottom);
+            return logicalWindowRect != physicalWindowRect;
+        }
+        finally
+        {
+            NativeMethods.SetThreadDpiAwarenessContext(previousContext);
         }
     }
 
@@ -325,9 +491,14 @@ internal sealed class CaretPositionTracker : IDisposable
             || FullscreenAppDetector.IsIgnoredShellClass(className);
     }
 
-    private bool TryReadUiAutomationCaretThrottled(bool isUserTyping, out CaretPixelRect caretRect)
+    private bool TryReadUiAutomationCaretThrottled(
+        PixelRect foregroundPhysicalRect,
+        bool isUserTyping,
+        out CaretPixelRect caretRect,
+        out PixelRect focusedContainerBounds)
     {
         caretRect = default;
+        focusedContainerBounds = default;
         var nowMs = Environment.TickCount64;
         if (nowMs - _lastUiaProbeTickMs < (long)MinimumUiaProbeInterval.TotalMilliseconds)
         {
@@ -335,11 +506,12 @@ internal sealed class CaretPositionTracker : IDisposable
         }
 
         _lastUiaProbeTickMs = nowMs;
-        return TryReadUiAutomationCaret(isUserTyping, out caretRect);
+        return TryReadUiAutomationCaret(foregroundPhysicalRect, isUserTyping, out caretRect, out focusedContainerBounds);
     }
 
     private bool TryReadWin32Caret(
         NativeMethods.GuiThreadInfo guiInfo,
+        PixelRect foregroundPhysicalRect,
         long nowMs,
         bool isUserTyping,
         out CaretPixelRect caretRect)
@@ -386,18 +558,54 @@ internal sealed class CaretPositionTracker : IDisposable
             return false;
         }
 
-        var topLeft = new NativeMethods.NativePoint { X = raw.Left, Y = raw.Top };
-        if (!NativeMethods.ClientToScreen(guiInfo.CaretWindow, ref topLeft))
+        var clientOrigin = new NativeMethods.NativePoint { X = 0, Y = 0 };
+        if (!NativeMethods.ClientToScreen(guiInfo.CaretWindow, ref clientOrigin))
         {
             return false;
         }
 
-        return TryBuildValidCaretRect(topLeft.X, topLeft.Y, Math.Max(0, width), Math.Max(0, height), out caretRect);
+        var scaleX = 1.0;
+        var scaleY = 1.0;
+        if (TryGetLogicalToPhysicalMapping(guiInfo.CaretWindow, out var logicalWinRect, out var physicalWinRect))
+        {
+            scaleX = (double)physicalWinRect.Width / logicalWinRect.Width;
+            scaleY = (double)physicalWinRect.Height / logicalWinRect.Height;
+        }
+
+        var screenLeft = clientOrigin.X + (int)Math.Round(raw.Left * scaleX);
+        var screenTop = clientOrigin.Y + (int)Math.Round(raw.Top * scaleY);
+        var scaledWidth = (int)Math.Round(Math.Max(0, width) * scaleX);
+        var scaledHeight = (int)Math.Round(Math.Max(0, height) * scaleY);
+
+        if (!TryBuildValidCaretRect(screenLeft, screenTop, scaledWidth, scaledHeight, out var candidate))
+        {
+            return false;
+        }
+
+        if (!foregroundPhysicalRect.IsEmpty
+            && !CaretFollowPositioner.IsCaretInsideBounds(
+                new PixelRect(candidate.Left, candidate.Top, candidate.Right, candidate.Bottom),
+                foregroundPhysicalRect,
+                tolerancePx: 48))
+        {
+            return false;
+        }
+
+        caretRect = candidate;
+        return true;
     }
 
-    private static bool TryReadMsaaCaret(IntPtr windowHandle, bool isUserTyping, out CaretPixelRect caretRect)
+    private static bool TryReadMsaaCaret(
+        IntPtr windowHandle,
+        PixelRect foregroundPhysicalRect,
+        bool isUserTyping,
+        out CaretPixelRect caretRect,
+        out bool leafWasEmpty,
+        out bool rejectedOutOfBounds)
     {
         caretRect = default;
+        leafWasEmpty = true;
+        rejectedOutOfBounds = false;
         if (windowHandle == IntPtr.Zero)
         {
             return false;
@@ -417,6 +625,10 @@ internal sealed class CaretPositionTracker : IDisposable
 
         int caretState;
         CaretPixelRect candidateRect;
+        var hasLogicalMapping = TryGetLogicalToPhysicalMapping(
+            windowHandle,
+            out var logicalWindowRect,
+            out var physicalWindowRect);
         try
         {
             if (accessibleObject is not IAccessible accessible)
@@ -433,6 +645,18 @@ internal sealed class CaretPositionTracker : IDisposable
             }
 
             accessible.accLocation(out var left, out var top, out var width, out var height, 0);
+            if (hasLogicalMapping && width >= 0 && height > 0)
+            {
+                var mapped = CaretFollowPositioner.MapLogicalRectToPhysical(
+                    new PixelRect(left, top, left + Math.Max(1, width), top + height),
+                    logicalWindowRect,
+                    physicalWindowRect);
+                left = mapped.Left;
+                top = mapped.Top;
+                width = mapped.Width;
+                height = mapped.Height;
+            }
+
             if (!TryBuildValidCaretRect(left, top, width, height, out candidateRect))
             {
                 return false;
@@ -452,6 +676,15 @@ internal sealed class CaretPositionTracker : IDisposable
 
         if (TryInspectFocusedMsaaLeaf(windowHandle, out var hasFocusedLeaf, out var leafRole, out var leafState, out var leafBounds))
         {
+            if (hasLogicalMapping && !leafBounds.IsEmpty)
+            {
+                leafBounds = CaretFollowPositioner.MapLogicalRectToPhysical(
+                    leafBounds,
+                    logicalWindowRect,
+                    physicalWindowRect);
+            }
+
+            leafWasEmpty = leafBounds.IsEmpty;
             var caretPixelBounds = new PixelRect(
                 candidateRect.Left,
                 candidateRect.Top,
@@ -466,8 +699,23 @@ internal sealed class CaretPositionTracker : IDisposable
                 leafBounds,
                 isUserTyping))
             {
+                if (!leafBounds.IsEmpty && !CaretFollowPositioner.IsCaretInsideBounds(caretPixelBounds, leafBounds, tolerancePx: 24))
+                {
+                    rejectedOutOfBounds = true;
+                }
+
                 return false;
             }
+        }
+
+        if (!foregroundPhysicalRect.IsEmpty
+            && !CaretFollowPositioner.IsCaretInsideBounds(
+                new PixelRect(candidateRect.Left, candidateRect.Top, candidateRect.Right, candidateRect.Bottom),
+                foregroundPhysicalRect,
+                tolerancePx: 48))
+        {
+            rejectedOutOfBounds = true;
+            return false;
         }
 
         caretRect = candidateRect;
@@ -594,9 +842,14 @@ internal sealed class CaretPositionTracker : IDisposable
         }
     }
 
-    private static bool TryReadUiAutomationCaret(bool isUserTyping, out CaretPixelRect caretRect)
+    private static bool TryReadUiAutomationCaret(
+        PixelRect foregroundPhysicalRect,
+        bool isUserTyping,
+        out CaretPixelRect caretRect,
+        out PixelRect focusedContainerBounds)
     {
         caretRect = default;
+        focusedContainerBounds = default;
         try
         {
             var focused = AutomationElement.FocusedElement;
@@ -641,6 +894,7 @@ internal sealed class CaretPositionTracker : IDisposable
                     (int)Math.Round(containerRect.Right),
                     (int)Math.Round(containerRect.Bottom))
                 : default;
+            focusedContainerBounds = containerBounds;
 
             var selection = textPattern.GetSelection();
             if (selection is null || selection.Length == 0)
@@ -652,12 +906,18 @@ internal sealed class CaretPositionTracker : IDisposable
             var rects = range.GetBoundingRectangles();
             if (rects.Length > 0)
             {
-                var first = rects[0];
+                var target = rects[^1];
+                var targetLeft = rects.Length > 1 || target.Width > 8.0
+                    ? (int)Math.Round(target.Right)
+                    : (int)Math.Round(target.Left);
+                var targetWidth = rects.Length > 1 || target.Width > 8.0
+                    ? 2
+                    : (int)Math.Round(target.Width);
                 if (!TryBuildValidCaretRect(
-                    (int)Math.Round(first.Left),
-                    (int)Math.Round(first.Top),
-                    (int)Math.Round(first.Width),
-                    (int)Math.Round(first.Height),
+                    targetLeft,
+                    (int)Math.Round(target.Top),
+                    targetWidth,
+                    (int)Math.Round(target.Height),
                     out var candidate))
                 {
                     return false;
@@ -666,6 +926,15 @@ internal sealed class CaretPositionTracker : IDisposable
                 if (!CaretFollowPositioner.IsCaretInsideBounds(
                     new PixelRect(candidate.Left, candidate.Top, candidate.Right, candidate.Bottom),
                     containerBounds))
+                {
+                    return false;
+                }
+
+                if (!foregroundPhysicalRect.IsEmpty
+                    && !CaretFollowPositioner.IsCaretInsideBounds(
+                        new PixelRect(candidate.Left, candidate.Top, candidate.Right, candidate.Bottom),
+                        foregroundPhysicalRect,
+                        tolerancePx: 48))
                 {
                     return false;
                 }
@@ -698,6 +967,15 @@ internal sealed class CaretPositionTracker : IDisposable
                         return false;
                     }
 
+                    if (!foregroundPhysicalRect.IsEmpty
+                        && !CaretFollowPositioner.IsCaretInsideBounds(
+                            new PixelRect(candidate.Left, candidate.Top, candidate.Right, candidate.Bottom),
+                            foregroundPhysicalRect,
+                            tolerancePx: 48))
+                    {
+                        return false;
+                    }
+
                     caretRect = candidate;
                     return true;
                 }
@@ -718,11 +996,36 @@ internal sealed class CaretPositionTracker : IDisposable
                         out var candidate)
                         && CaretFollowPositioner.IsCaretInsideBounds(
                             new PixelRect(candidate.Left, candidate.Top, candidate.Right, candidate.Bottom),
-                            containerBounds))
+                            containerBounds)
+                        && (foregroundPhysicalRect.IsEmpty
+                            || CaretFollowPositioner.IsCaretInsideBounds(
+                                new PixelRect(candidate.Left, candidate.Top, candidate.Right, candidate.Bottom),
+                                foregroundPhysicalRect,
+                                tolerancePx: 48)))
                     {
                         caretRect = candidate;
                         return true;
                     }
+                }
+            }
+
+            if (controlType == ControlType.Edit
+                && !containerBounds.IsEmpty
+                && containerBounds.Height >= 14
+                && containerBounds.Height <= 180)
+            {
+                var fallbackHeight = Math.Clamp(containerBounds.Height - 12, 16, 36);
+                var fallbackTop = containerBounds.Top + (containerBounds.Height - fallbackHeight) / 2;
+                var fallbackLeft = containerBounds.Left + 10;
+                if (TryBuildValidCaretRect(fallbackLeft, fallbackTop, 2, fallbackHeight, out var emptyBoxCaret)
+                    && (foregroundPhysicalRect.IsEmpty
+                        || CaretFollowPositioner.IsCaretInsideBounds(
+                            new PixelRect(emptyBoxCaret.Left, emptyBoxCaret.Top, emptyBoxCaret.Right, emptyBoxCaret.Bottom),
+                            foregroundPhysicalRect,
+                            tolerancePx: 48)))
+                {
+                    caretRect = emptyBoxCaret;
+                    return true;
                 }
             }
 

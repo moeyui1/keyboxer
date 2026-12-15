@@ -217,4 +217,69 @@ public sealed class CaretFollowPositionerTests
             leafBounds: new PixelRect(1000, 1800, 2600, 1960),
             isUserTyping: true));
     }
+
+    [Fact]
+    public void MapLogicalRectToPhysical_ConvertsVirtualizedWindowCoordinatesToExactPhysicalPixels()
+    {
+        var rawLogicalCaret = new PixelRect(250, 273, 251, 292);
+        var logicalWindow = new PixelRect(248, 271, 448, 294);
+        var physicalWindow = new PixelRect(496, 542, 896, 588);
+
+        var mapped = CaretFollowPositioner.MapLogicalRectToPhysical(
+            rawLogicalCaret,
+            logicalWindow,
+            physicalWindow);
+
+        Assert.Equal(new PixelRect(500, 546, 502, 584), mapped);
+
+        var unchanged = CaretFollowPositioner.MapLogicalRectToPhysical(
+            new PixelRect(810, 1300, 811, 1352),
+            new PixelRect(600, 440, 1800, 1440),
+            new PixelRect(600, 440, 1800, 1440));
+        Assert.Equal(new PixelRect(810, 1300, 811, 1352), unchanged);
+    }
+
+    [Fact]
+    public void ComputeTargetCapsulePixelPosition_TracksSecondaryMixedDpiMonitorInExactPhysicalPixels()
+    {
+        var secondaryWorkAreaPx = new PixelRect(1920, 0, 3840, 1040);
+        var caretPx = new PixelRect(2240, 950, 2241, 972);
+
+        var targetPx = CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
+            caretPx,
+            capsuleWidthDip: 90,
+            capsuleHeightDip: 30,
+            targetMonitorWorkAreaPx: secondaryWorkAreaPx,
+            targetScaleX: 1.0,
+            targetScaleY: 1.0);
+
+        Assert.Equal(2232, targetPx.Left);
+        Assert.Equal(910, targetPx.Top);
+
+        var hiDpiWorkAreaPx = new PixelRect(0, 0, 2880, 1560);
+        var hiDpiCaretPx = new PixelRect(600, 1300, 602, 1333);
+        var hiDpiTargetPx = CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
+            hiDpiCaretPx,
+            capsuleWidthDip: 90,
+            capsuleHeightDip: 30,
+            targetMonitorWorkAreaPx: hiDpiWorkAreaPx,
+            targetScaleX: 1.5,
+            targetScaleY: 1.5);
+
+        Assert.Equal(588, hiDpiTargetPx.Left);
+        Assert.Equal(1240, hiDpiTargetPx.Top);
+
+        var sameLineCaretPx = new PixelRect(650, 1300, 652, 1333);
+        var heldPx = CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
+            sameLineCaretPx,
+            capsuleWidthDip: 90,
+            capsuleHeightDip: 30,
+            targetMonitorWorkAreaPx: hiDpiWorkAreaPx,
+            targetScaleX: 1.5,
+            targetScaleY: 1.5,
+            previousCapsulePixelPosition: hiDpiTargetPx);
+
+        Assert.Equal(hiDpiTargetPx.Left, heldPx.Left);
+        Assert.Equal(hiDpiTargetPx.Top, heldPx.Top);
+    }
 }

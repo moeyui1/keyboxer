@@ -15,12 +15,13 @@ public sealed class WindowSpringAnimator
     public const double PortalDepartDistanceDip = 44.0;
     public const double PortalArriveDistanceDip = 52.0;
 
-    public static PortalGlidePlan PlanTransition(WindowPoint from, WindowPoint to)
+    public static PortalGlidePlan PlanTransition(WindowPoint from, WindowPoint to, double coordinateScale = 1.0)
     {
+        var safeScale = coordinateScale > 0.1 ? coordinateScale : 1.0;
         var dx = to.Left - from.Left;
         var dy = to.Top - from.Top;
         var distance = Math.Sqrt(dx * dx + dy * dy);
-        if (distance <= PortalJumpThresholdDip || distance < 1.0)
+        if (distance <= PortalJumpThresholdDip * safeScale || distance < 1.0)
         {
             return new PortalGlidePlan(false, from, to);
         }
@@ -28,11 +29,11 @@ public sealed class WindowSpringAnimator
         var unitX = dx / distance;
         var unitY = dy / distance;
         var departTarget = new WindowPoint(
-            from.Left + unitX * PortalDepartDistanceDip,
-            from.Top + unitY * PortalDepartDistanceDip);
+            from.Left + unitX * (PortalDepartDistanceDip * safeScale),
+            from.Top + unitY * (PortalDepartDistanceDip * safeScale));
         var arriveStart = new WindowPoint(
-            to.Left - unitX * PortalArriveDistanceDip,
-            to.Top - unitY * PortalArriveDistanceDip);
+            to.Left - unitX * (PortalArriveDistanceDip * safeScale),
+            to.Top - unitY * (PortalArriveDistanceDip * safeScale));
         return new PortalGlidePlan(true, departTarget, arriveStart);
     }
 
