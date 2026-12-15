@@ -1325,12 +1325,12 @@ public partial class OverlayWindow : Window
         UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
     }
 
-    private void OnCaretMeasuredFromBackground(CaretPixelRect? caretPixelRect)
+    private void OnCaretMeasuredFromBackground(CaretProbeResult? caretProbeResult)
     {
-        Dispatcher.BeginInvoke(() => OnCaretMeasuredOnUiThread(caretPixelRect), DispatcherPriority.Render);
+        Dispatcher.BeginInvoke(() => OnCaretMeasuredOnUiThread(caretProbeResult), DispatcherPriority.Render);
     }
 
-    private void OnCaretMeasuredOnUiThread(CaretPixelRect? caretPixelRect)
+    private void OnCaretMeasuredOnUiThread(CaretProbeResult? caretProbeResult)
     {
         if (!_isPositionInitialized
             || !_currentSettings.FollowTypingCaret
@@ -1344,7 +1344,7 @@ public partial class OverlayWindow : Window
 
         var now = _monotonicClock.Elapsed;
 
-        if (caretPixelRect is null)
+        if (caretProbeResult is null)
         {
             if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
             {
@@ -1360,11 +1360,13 @@ public partial class OverlayWindow : Window
             return;
         }
 
+        var caretRect = caretProbeResult.Value.CaretRect;
+        var elevatedOccluderPx = caretProbeResult.Value.ElevatedBandOccluderPx;
         var caretPx = new PixelRect(
-            caretPixelRect.Value.Left,
-            caretPixelRect.Value.Top,
-            caretPixelRect.Value.Right,
-            caretPixelRect.Value.Bottom);
+            caretRect.Left,
+            caretRect.Top,
+            caretRect.Right,
+            caretRect.Bottom);
         var (targetWorkAreaPx, targetScaleX, targetScaleY) = ResolveTargetMonitorMetrics(caretPx);
         var caretDip = new CaretDipRect(
             caretPx.Left / targetScaleX,
@@ -1376,8 +1378,6 @@ public partial class OverlayWindow : Window
             return;
         }
 
-        _caretLostSince = null;
-
         var visual = MeasureVisualCapsule(forceLayout: false);
         var targetCapsulePx = CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
             caretPx,
@@ -1388,6 +1388,30 @@ public partial class OverlayWindow : Window
             targetScaleY,
             _lastCaretCapsulePixelPosition);
 
+        if (!elevatedOccluderPx.IsEmpty)
+        {
+            if (!CaretFollowPositioner.TryAdjustForElevatedBandOccluder(
+                targetCapsulePx,
+                caretPx,
+                visual.Width,
+                visual.Height,
+                targetWorkAreaPx,
+                elevatedOccluderPx,
+                targetScaleX,
+                targetScaleY,
+                out targetCapsulePx,
+                _lastCaretCapsulePixelPosition))
+            {
+                if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
+                {
+                    HideCompanionOverlay(animate: true);
+                }
+
+                return;
+            }
+        }
+
+        _caretLostSince = null;
         _lastCaretCapsulePixelPosition = targetCapsulePx;
         var targetWindowPx = new WindowPoint(
             Math.Round(targetCapsulePx.Left - visual.OffsetLeft * targetScaleX),

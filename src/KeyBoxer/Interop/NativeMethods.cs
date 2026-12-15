@@ -34,6 +34,7 @@ internal static class NativeMethods
     internal const uint SwpNoActivate = 0x0010;
 
     internal const uint MonitorDefaultToNearest = 0x00000002;
+    internal const uint ZbidDesktop = 1;
     internal const int MdtEffectiveDpi = 0;
     internal const int DpiAwarenessUnaware = 0;
     internal const int DpiAwarenessSystemAware = 1;
@@ -292,6 +293,10 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     internal static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetWindowBand(IntPtr windowHandle, out uint band);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct AccentPolicy

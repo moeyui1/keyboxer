@@ -185,6 +185,136 @@ public static class CaretFollowPositioner
         return new WindowPoint(Math.Round(clampedLeft), Math.Round(clampedTop));
     }
 
+    public static bool TryAdjustForElevatedBandOccluder(
+        WindowPoint candidatePositionPx,
+        PixelRect caretPx,
+        double capsuleWidthDip,
+        double capsuleHeightDip,
+        PixelRect targetMonitorWorkAreaPx,
+        PixelRect elevatedOccluderPx,
+        double targetScaleX,
+        double targetScaleY,
+        out WindowPoint adjustedPositionPx,
+        WindowPoint? previousCapsulePixelPosition = null)
+    {
+        adjustedPositionPx = candidatePositionPx;
+        if (elevatedOccluderPx.IsEmpty)
+        {
+            return true;
+        }
+
+        var safeScaleX = targetScaleX > 0.1 ? targetScaleX : 1.0;
+        var safeScaleY = targetScaleY > 0.1 ? targetScaleY : 1.0;
+        var capsuleWidthPx = Math.Max(1.0, capsuleWidthDip * safeScaleX);
+        var capsuleHeightPx = Math.Max(1.0, capsuleHeightDip * safeScaleY);
+        var edgeGapX = 10.0 * safeScaleX;
+        var edgeGapY = DefaultAboveGap * safeScaleY;
+
+        if (!RectsOverlap(
+            candidatePositionPx.Left,
+            candidatePositionPx.Top,
+            capsuleWidthPx,
+            capsuleHeightPx,
+            elevatedOccluderPx))
+        {
+            return true;
+        }
+
+        var maxLeft = Math.Max(targetMonitorWorkAreaPx.Left, targetMonitorWorkAreaPx.Right - capsuleWidthPx);
+        var maxTop = Math.Max(targetMonitorWorkAreaPx.Top, targetMonitorWorkAreaPx.Bottom - capsuleHeightPx);
+        var clampedCaretLeft = Math.Clamp(candidatePositionPx.Left, targetMonitorWorkAreaPx.Left, maxLeft);
+        var clampedCaretTop = Math.Clamp(caretPx.Top, targetMonitorWorkAreaPx.Top, maxTop);
+
+        var aboveTop = elevatedOccluderPx.Top - capsuleHeightPx - edgeGapY;
+        if (aboveTop >= targetMonitorWorkAreaPx.Top + 2.0 * safeScaleY)
+        {
+            var stabilizedLeft = ApplyHorizontalDeadZone(
+                clampedCaretLeft,
+                aboveTop,
+                caretPx.Left,
+                capsuleWidthPx,
+                safeScaleX,
+                safeScaleY,
+                previousCapsulePixelPosition);
+            adjustedPositionPx = new WindowPoint(Math.Round(Math.Clamp(stabilizedLeft, targetMonitorWorkAreaPx.Left, maxLeft)), Math.Round(aboveTop));
+            return true;
+        }
+
+        var belowTop = elevatedOccluderPx.Bottom + edgeGapY;
+        if (belowTop + capsuleHeightPx <= targetMonitorWorkAreaPx.Bottom - 2.0 * safeScaleY)
+        {
+            var stabilizedLeft = ApplyHorizontalDeadZone(
+                clampedCaretLeft,
+                belowTop,
+                caretPx.Left,
+                capsuleWidthPx,
+                safeScaleX,
+                safeScaleY,
+                previousCapsulePixelPosition);
+            adjustedPositionPx = new WindowPoint(Math.Round(Math.Clamp(stabilizedLeft, targetMonitorWorkAreaPx.Left, maxLeft)), Math.Round(belowTop));
+            return true;
+        }
+
+        var rightLeft = elevatedOccluderPx.Right + edgeGapX;
+        if (rightLeft + capsuleWidthPx <= targetMonitorWorkAreaPx.Right - 2.0 * safeScaleX)
+        {
+            adjustedPositionPx = new WindowPoint(Math.Round(rightLeft), Math.Round(clampedCaretTop));
+            return true;
+        }
+
+        var leftLeft = elevatedOccluderPx.Left - capsuleWidthPx - edgeGapX;
+        if (leftLeft >= targetMonitorWorkAreaPx.Left + 2.0 * safeScaleX)
+        {
+            adjustedPositionPx = new WindowPoint(Math.Round(leftLeft), Math.Round(clampedCaretTop));
+            return true;
+        }
+
+        return false;
+    }
+
+    private static double ApplyHorizontalDeadZone(
+        double targetLeft,
+        double targetTop,
+        int caretLeftPx,
+        double capsuleWidthPx,
+        double scaleX,
+        double scaleY,
+        WindowPoint? previousCapsulePixelPosition)
+    {
+        if (!previousCapsulePixelPosition.HasValue)
+        {
+            return targetLeft;
+        }
+
+        var previous = previousCapsulePixelPosition.Value;
+        if (Math.Abs(targetTop - previous.Top) <= SameLineVerticalTolerance * scaleY)
+        {
+            var comfortLeft = previous.Left + HorizontalDeadZoneLeftInset * scaleX;
+            var comfortRight = previous.Left + Math.Max(48.0 * scaleX, capsuleWidthPx) - HorizontalDeadZoneRightInset * scaleX;
+            if (caretLeftPx >= comfortLeft && caretLeftPx <= comfortRight)
+            {
+                return previous.Left;
+            }
+        }
+
+        return targetLeft;
+    }
+
+    private static bool RectsOverlap(
+        double left,
+        double top,
+        double width,
+        double height,
+        PixelRect bounds)
+    {
+        var right = left + width;
+        var bottom = top + height;
+        return left < bounds.Right
+            && right > bounds.Left
+            && top < bounds.Bottom
+            && bottom > bounds.Top;
+    }
+
     public static WindowPoint ComputeTargetCapsulePosition(
         CaretDipRect caret,
         double capsuleWidth,
