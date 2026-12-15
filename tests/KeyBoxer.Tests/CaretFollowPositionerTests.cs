@@ -283,49 +283,15 @@ public sealed class CaretFollowPositionerTests
         Assert.Equal(hiDpiTargetPx.Top, heldPx.Top);
     }
 
-    [Fact]
-    public void TryAdjustForElevatedBandOccluder_LiftsCapsuleCleanlyAboveWindowsSearchAndHidesWhenFullWorkArea()
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(1u, false)]
+    [InlineData(4u, true)]
+    [InlineData(6u, true)]
+    [InlineData(12u, true)]
+    [InlineData(16u, true)]
+    public void ShouldSuppressForWindowBand_SuppressesElevatedShellBandsOnly(uint windowBand, bool expectedSuppress)
     {
-        var workAreaPx = new PixelRect(0, 0, 3840, 2064);
-        var windowsSearchRect = new PixelRect(1062, 284, 2778, 2064);
-        var caretPx = new PixelRect(1380, 340, 1382, 376);
-
-        var candidatePx = CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
-            caretPx,
-            capsuleWidthDip: 90,
-            capsuleHeightDip: 30,
-            targetMonitorWorkAreaPx: workAreaPx,
-            targetScaleX: 2.0,
-            targetScaleY: 2.0);
-
-        var canPlace = CaretFollowPositioner.TryAdjustForElevatedBandOccluder(
-            candidatePx,
-            caretPx,
-            capsuleWidthDip: 90,
-            capsuleHeightDip: 30,
-            targetMonitorWorkAreaPx: workAreaPx,
-            elevatedOccluderPx: windowsSearchRect,
-            targetScaleX: 2.0,
-            targetScaleY: 2.0,
-            out var adjustedPx);
-
-        Assert.True(canPlace);
-        Assert.Equal(candidatePx.Left, adjustedPx.Left);
-        Assert.True(adjustedPx.Top + 60 <= windowsSearchRect.Top);
-        Assert.Equal(204, adjustedPx.Top);
-
-        var fullScreenElevatedRect = new PixelRect(0, 0, 3840, 2064);
-        var canPlaceOnFullScreen = CaretFollowPositioner.TryAdjustForElevatedBandOccluder(
-            candidatePx,
-            caretPx,
-            capsuleWidthDip: 90,
-            capsuleHeightDip: 30,
-            targetMonitorWorkAreaPx: workAreaPx,
-            elevatedOccluderPx: fullScreenElevatedRect,
-            targetScaleX: 2.0,
-            targetScaleY: 2.0,
-            out _);
-
-        Assert.False(canPlaceOnFullScreen);
+        Assert.Equal(expectedSuppress, CaretFollowPositioner.ShouldSuppressForWindowBand(windowBand));
     }
 }

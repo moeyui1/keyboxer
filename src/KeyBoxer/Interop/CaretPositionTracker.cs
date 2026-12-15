@@ -14,10 +14,6 @@ public readonly record struct CaretPixelRect(int Left, int Top, int Width, int H
     public int Bottom => Top + Height;
 }
 
-public readonly record struct CaretProbeResult(
-    CaretPixelRect CaretRect,
-    PixelRect ElevatedBandOccluderPx = default);
-
 internal sealed class CaretPositionTracker : IDisposable
 {
     private static readonly uint CurrentProcessId = unchecked((uint)Environment.ProcessId);
@@ -28,7 +24,7 @@ internal sealed class CaretPositionTracker : IDisposable
     private static readonly TimeSpan BlinkHoldWindow = TimeSpan.FromMilliseconds(1200);
     private static readonly Guid AccessibleInterfaceId = typeof(IAccessible).GUID;
 
-    private readonly Action<CaretProbeResult?> _onCaretMeasured;
+    private readonly Action<CaretPixelRect?> _onCaretMeasured;
     private readonly AutoResetEvent _wakeSignal = new(false);
     private readonly StringBuilder _classNameBuffer = new(64);
     private readonly Thread _workerThread;
@@ -48,7 +44,7 @@ internal sealed class CaretPositionTracker : IDisposable
     private IntPtr _lastBlinkingCaretWindow;
     private long _lastBlinkingTickMs;
 
-    public CaretPositionTracker(Action<CaretProbeResult?> onCaretMeasured)
+    public CaretPositionTracker(Action<CaretPixelRect?> onCaretMeasured)
     {
         _onCaretMeasured = onCaretMeasured;
         _caretLocationCallback = HandleCaretWinEvent;
@@ -243,15 +239,15 @@ internal sealed class CaretPositionTracker : IDisposable
             }
 
             _lastProbeTickMs = Environment.TickCount64;
-            var probeResult = ProbeForegroundCaret();
+            var caretRect = ProbeForegroundCaret();
             if (!_isDisposed)
             {
-                _onCaretMeasured(probeResult);
+                _onCaretMeasured(caretRect);
             }
         }
     }
 
-    private CaretProbeResult? ProbeForegroundCaret()
+    private CaretPixelRect? ProbeForegroundCaret()
     {
         try
         {
@@ -273,8 +269,12 @@ internal sealed class CaretPositionTracker : IDisposable
                 return null;
             }
 
+            if (IsInElevatedWindowBand(foregroundHandle))
+            {
+                return null;
+            }
+
             var foregroundPhysicalRect = TryGetPhysicalWindowRect(foregroundHandle);
-            var elevatedOccluderPx = TryGetElevatedBandOccluderBounds(foregroundHandle, foregroundPhysicalRect);
             var hasGuiInfo = TryGetForegroundGuiThreadInfo(foregroundHandle, threadId, out var guiInfo);
             var nowMs = Environment.TickCount64;
             var lastTypingMs = Volatile.Read(ref _lastTypingTickMs);
@@ -282,7 +282,7 @@ internal sealed class CaretPositionTracker : IDisposable
 
             if (hasGuiInfo && TryReadWin32Caret(guiInfo, foregroundPhysicalRect, nowMs, isUserTyping, out var win32Caret))
             {
-                return new CaretProbeResult(win32Caret, elevatedOccluderPx);
+                return win32Caret;
             }
 
             var focusHandle = hasGuiInfo && guiInfo.FocusWindow != IntPtr.Zero
@@ -331,17 +331,17 @@ internal sealed class CaretPositionTracker : IDisposable
                     if ((!uiaFocusedBounds.IsEmpty && !CaretFollowPositioner.IsCaretInsideBounds(msaaPixelBounds, uiaFocusedBounds, tolerancePx: 32))
                         || Math.Abs(msaaCaretCandidate.Value.Top - uiaVerifiedCaret.Top) > 72)
                     {
-                        return new CaretProbeResult(uiaVerifiedCaret, elevatedOccluderPx);
+                        return uiaVerifiedCaret;
                     }
                 }
 
-                return new CaretProbeResult(msaaCaretCandidate.Value, elevatedOccluderPx);
+                return msaaCaretCandidate.Value;
             }
 
             if ((!skipUia || msaaCaretWasRejectedOutOfBounds)
                 && TryReadUiAutomationCaretThrottled(foregroundPhysicalRect, isUserTyping, out var uiaCaret, out _))
             {
-                return new CaretProbeResult(uiaCaret, elevatedOccluderPx);
+                return uiaCaret;
             }
 
             return null;
@@ -352,32 +352,17 @@ internal sealed class CaretPositionTracker : IDisposable
         }
     }
 
-    private static PixelRect TryGetElevatedBandOccluderBounds(IntPtr foregroundHandle, PixelRect fallbackWindowRect)
+    private static bool IsInElevatedWindowBand(IntPtr foregroundHandle)
     {
         try
         {
-            if (!NativeMethods.GetWindowBand(foregroundHandle, out var band) || band <= NativeMethods.ZbidDesktop)
-            {
-                return default;
-            }
+            return NativeMethods.GetWindowBand(foregroundHandle, out var band)
+                && CaretFollowPositioner.ShouldSuppressForWindowBand(band);
         }
         catch
         {
-            return default;
+            return false;
         }
-
-        if (NativeMethods.DwmGetWindowAttribute(
-            foregroundHandle,
-            NativeMethods.DwmwaExtendedFrameBounds,
-            out NativeMethods.NativeRect frameRect,
-            Marshal.SizeOf<NativeMethods.NativeRect>()) == 0
-            && frameRect.Right > frameRect.Left
-            && frameRect.Bottom > frameRect.Top)
-        {
-            return new PixelRect(frameRect.Left, frameRect.Top, frameRect.Right, frameRect.Bottom);
-        }
-
-        return fallbackWindowRect;
     }
 
     private static bool TryGetForegroundGuiThreadInfo(
