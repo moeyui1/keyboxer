@@ -53,4 +53,30 @@ public sealed class ApmProgressBarResolverTests
         Assert.NotEqual(blazing.StartHex, overdrive.StartHex);
         Assert.True(overdrive.IsOverflowing);
     }
+
+    [Fact]
+    public void ComputeOverdriveShake_IsInactiveBelow400AndScalesSubtlyFrom400Upward()
+    {
+        var below = ApmProgressBarResolver.ComputeOverdriveShake(399.9, elapsedSeconds: 1.25);
+        Assert.False(below.IsActive);
+        Assert.Equal(0.0, below.OffsetX, precision: 5);
+        Assert.Equal(0.0, below.OffsetY, precision: 5);
+
+        var at400 = ApmProgressBarResolver.ComputeOverdriveShake(400.0, elapsedSeconds: 0.0227);
+        Assert.True(at400.IsActive);
+        Assert.InRange(Math.Abs(at400.OffsetX), 0.1, 0.55);
+        Assert.InRange(Math.Abs(at400.OffsetY), 0.0, 0.40);
+
+        var maxX400 = 0.0;
+        var maxX560 = 0.0;
+        for (var step = 0; step < 200; step++)
+        {
+            var sampleSeconds = step * 0.005;
+            maxX400 = Math.Max(maxX400, Math.Abs(ApmProgressBarResolver.ComputeOverdriveShake(400.0, sampleSeconds).OffsetX));
+            maxX560 = Math.Max(maxX560, Math.Abs(ApmProgressBarResolver.ComputeOverdriveShake(560.0, sampleSeconds).OffsetX));
+        }
+
+        Assert.True(maxX400 > 0.35 && maxX400 <= 0.50);
+        Assert.True(maxX560 > maxX400 && maxX560 <= 1.20);
+    }
 }

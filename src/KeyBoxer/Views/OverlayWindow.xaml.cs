@@ -739,7 +739,17 @@ public partial class OverlayWindow : Window
 
         if (_currentSettings.NumberMode is OverlayNumberMode.ProgressBar or OverlayNumberMode.NumberAndBar)
         {
-            ApmProgressBar.UpdateState(smoothApm, deltaSeconds);
+            ApmProgressBar.UpdateState(Math.Max(displayedApm, smoothApm), deltaSeconds);
+        }
+
+        if (_currentSettings.ShowApmNumber)
+        {
+            UpdateApmNumberOverdriveShake(Math.Max(displayedApm, smoothApm), elapsed.TotalSeconds);
+        }
+        else if (ApmNumberShakeTransform.X != 0.0 || ApmNumberShakeTransform.Y != 0.0)
+        {
+            ApmNumberShakeTransform.X = 0.0;
+            ApmNumberShakeTransform.Y = 0.0;
         }
 
         var peakChanged = _peakHistory.RecordApm(displayedApm, nowUtc);
@@ -1007,6 +1017,24 @@ public partial class OverlayWindow : Window
         var angle = elapsedSeconds * _currentMoodState.ShakeFrequencyHz * Math.PI * 2.0;
         StickerShakeTransform.X = Math.Sin(angle) * amplitude;
         StickerShakeTransform.Y = Math.Cos(angle * 1.37) * (amplitude * 0.55);
+    }
+
+    private void UpdateApmNumberOverdriveShake(double effectiveApm, double elapsedSeconds)
+    {
+        var shake = ApmProgressBarResolver.ComputeOverdriveShake(effectiveApm, elapsedSeconds, intensityScale: 1.0);
+        if (!shake.IsActive)
+        {
+            if (ApmNumberShakeTransform.X != 0.0 || ApmNumberShakeTransform.Y != 0.0)
+            {
+                ApmNumberShakeTransform.X = 0.0;
+                ApmNumberShakeTransform.Y = 0.0;
+            }
+
+            return;
+        }
+
+        ApmNumberShakeTransform.X = shake.OffsetX;
+        ApmNumberShakeTransform.Y = shake.OffsetY;
     }
 
     private void TriggerEmojiPopAnimation()
@@ -1451,7 +1479,17 @@ public partial class OverlayWindow : Window
         UpdateStickerForSettingsOrApm(displayedApm, smoothApm, animateTransition: false);
         if (_currentSettings.NumberMode is OverlayNumberMode.ProgressBar or OverlayNumberMode.NumberAndBar)
         {
-            ApmProgressBar.UpdateState(smoothApm, deltaSeconds: 0.0);
+            ApmProgressBar.UpdateState(Math.Max(displayedApm, smoothApm), deltaSeconds: 0.0);
+        }
+
+        if (_currentSettings.ShowApmNumber)
+        {
+            UpdateApmNumberOverdriveShake(Math.Max(displayedApm, smoothApm), elapsed.TotalSeconds);
+        }
+        else
+        {
+            ApmNumberShakeTransform.X = 0.0;
+            ApmNumberShakeTransform.Y = 0.0;
         }
 
         if (_currentSettings.ChartMode != OverlayChartMode.None)

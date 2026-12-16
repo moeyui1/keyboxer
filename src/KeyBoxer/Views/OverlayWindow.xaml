@@ -138,6 +138,9 @@
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center"
                                 Margin="0,0,0,0">
+                        <StackPanel.RenderTransform>
+                            <TranslateTransform x:Name="ApmNumberShakeTransform" X="0" Y="0" />
+                        </StackPanel.RenderTransform>
                         <views:CrispHudText x:Name="ApmTextBlock"
                                             Text="0"
                                             FontFamily="/KeyBoxer;component/Assets/Fonts/#Outfit, Segoe UI Variable Display, Microsoft YaHei UI"

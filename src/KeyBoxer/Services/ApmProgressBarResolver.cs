@@ -9,10 +9,42 @@ public readonly record struct ApmProgressBarState(
     string EndHex,
     string GlowHex);
 
+public readonly record struct OverdriveShakeOffset(
+    double OffsetX,
+    double OffsetY,
+    bool IsActive);
+
 public static class ApmProgressBarResolver
 {
     public const double MaxApm = 400.0;
     public const double FullOverflowApm = 560.0;
+    public const double OverdriveShakeThresholdApm = MaxApm;
+
+    public static OverdriveShakeOffset ComputeOverdriveShake(
+        double apm,
+        double elapsedSeconds,
+        double intensityScale = 1.0,
+        double phaseOffsetRadians = 0.0)
+    {
+        if (apm < OverdriveShakeThresholdApm)
+        {
+            return new OverdriveShakeOffset(0.0, 0.0, false);
+        }
+
+        var normalizedIntensity = Math.Clamp(
+            (apm - OverdriveShakeThresholdApm) / (FullOverflowApm - OverdriveShakeThresholdApm),
+            0.0,
+            1.0);
+        var safeScale = Math.Clamp(intensityScale, 0.25, 2.0);
+        var amplitude = (0.45 + normalizedIntensity * 0.70) * safeScale;
+        var frequencyHz = 11.0 + normalizedIntensity * 4.5;
+        var angle = elapsedSeconds * frequencyHz * Math.PI * 2.0 + phaseOffsetRadians;
+
+        return new OverdriveShakeOffset(
+            OffsetX: Math.Sin(angle) * amplitude,
+            OffsetY: Math.Cos(angle * 1.37) * (amplitude * 0.62),
+            IsActive: true);
+    }
 
     public static ApmProgressBarState Resolve(double smoothApm, bool isLightSurface, bool enableSpeedColoring)
     {

@@ -9,6 +9,7 @@ public sealed class DynamicApmProgressBar : FrameworkElement
 {
     private double _smoothApm;
     private double _phaseSeconds;
+    private double _elapsedSeconds;
     private bool _isLightSurface;
     private bool _enableSpeedColoring = true;
     private bool _useHighContrastOutline;
@@ -42,6 +43,11 @@ public sealed class DynamicApmProgressBar : FrameworkElement
         var changed = Math.Abs(clampedApm - _smoothApm) > 0.05 || (clampedApm > 0.05 && deltaSeconds > 0.0);
 
         _smoothApm = clampedApm;
+        if (deltaSeconds > 0.0)
+        {
+            _elapsedSeconds = (_elapsedSeconds + deltaSeconds) % 1000.0;
+        }
+
         if (state.ShimmerSpeed > 0.0 && deltaSeconds > 0.0)
         {
             _phaseSeconds = (_phaseSeconds + deltaSeconds * state.ShimmerSpeed) % 1000.0;
@@ -69,15 +75,17 @@ public sealed class DynamicApmProgressBar : FrameworkElement
         var endColor = ParseColor(state.EndHex);
         var glowColor = ParseColor(state.GlowHex);
 
-        var trembleX = 0.0;
-        var trembleY = 0.0;
+        var shake = ApmProgressBarResolver.ComputeOverdriveShake(
+            _smoothApm,
+            _elapsedSeconds,
+            intensityScale: 1.15,
+            phaseOffsetRadians: 0.55);
+        var trembleX = shake.OffsetX;
+        var trembleY = shake.OffsetY;
         var pulse = 0.0;
         if (state.IsOverflowing)
         {
             pulse = 0.5 + 0.5 * Math.Sin(_phaseSeconds * 7.5);
-            var amp = 0.55 + state.OverflowIntensity * 0.95;
-            trembleX = Math.Sin(_phaseSeconds * 21.0) * amp;
-            trembleY = Math.Cos(_phaseSeconds * 17.5) * (amp * 0.65);
         }
 
         var trackLeft = (ActualWidth - _trackWidth) / 2.0 + trembleX;
