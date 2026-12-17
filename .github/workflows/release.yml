@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Resolve release metadata
         shell: pwsh
@@ -97,17 +99,58 @@ jobs:
           }
           Set-Content -Path release-artifacts/SHA256SUMS.txt -Value $checksumLines -Encoding UTF8
 
+      - name: Generate release notes
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG
+          $repo = "${{ github.repository }}"
+          $prevTag = $null
+          try {
+            $candidate = (git describe --tags --abbrev=0 "$tag^" 2>$null | Select-Object -First 1)
+            if (-not [string]::IsNullOrWhiteSpace($candidate)) {
+              $prevTag = $candidate.Trim()
+            }
+          } catch {
+            $prevTag = $null
+          }
+
+          $commitLines = @()
+          if ($prevTag) {
+            $commitLines = @(git log "$prevTag..HEAD" --no-merges --pretty=format:"- %s" 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+          } else {
+            $commitLines = @(git log -n 10 --no-merges --pretty=format:"- %s" 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+          }
+
+          $notes = New-Object System.Collections.Generic.List[string]
+          $notes.Add("## What's Changed")
+          if ($commitLines.Count -gt 0) {
+            foreach ($line in $commitLines) {
+              $notes.Add($line)
+            }
+          } else {
+            $notes.Add("- Release $tag")
+          }
+
+          if ($prevTag) {
+            $notes.Add("")
+            $notes.Add("**Full Changelog**: https://github.com/$repo/compare/$prevTag...$tag")
+          }
+
+          $notes.Add("")
+          $notes.Add("## Downloads / 下载说明")
+          $notes.Add("- **``KeyBoxer-$tag-win-x64-standalone.zip``** *(Recommended / 推荐)*: Self-contained single-file Windows x64 executable. Extract and run ``KeyBoxer.exe`` directly — no .NET runtime installation required.")
+          $notes.Add("- **``KeyBoxer-$tag-win-x64-portable.zip``**: Lightweight framework-dependent single-file build (requires [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/9.0)).")
+          $notes.Add("- **``SHA256SUMS.txt``**: SHA-256 verification hashes for all archives.")
+
+          Set-Content -Path release-artifacts/RELEASE_NOTES.md -Value $notes -Encoding UTF8
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: KeyBoxer ${{ env.RELEASE_TAG }}
-          generate_release_notes: true
-          body: |
-            ## Downloads / 下载说明
-            - **`KeyBoxer-${{ env.RELEASE_TAG }}-win-x64-standalone.zip`** *(Recommended / 推荐)*: Self-contained single-file Windows x64 executable. Extract and run `KeyBoxer.exe` directly — no .NET runtime installation required.
-            - **`KeyBoxer-${{ env.RELEASE_TAG }}-win-x64-portable.zip`**: Lightweight framework-dependent single-file build (requires [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/9.0)).
-            - **`SHA256SUMS.txt`**: SHA-256 verification hashes for all archives.
+          generate_release_notes: false
+          body_path: release-artifacts/RELEASE_NOTES.md
           files: |
             release-artifacts/KeyBoxer-${{ env.RELEASE_TAG }}-win-x64-standalone.zip
             release-artifacts/KeyBoxer-${{ env.RELEASE_TAG }}-win-x64-portable.zip

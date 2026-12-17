@@ -4,6 +4,8 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using KeyBoxer.Models;
 
 namespace KeyBoxer.Services;
@@ -15,6 +17,10 @@ public sealed class GitHubReleaseClient
     public const string ReleasesPageUrl = $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases";
     public const string LatestReleaseApiUrl = $"https://api.github.com/repos/{RepositoryOwner}/{RepositoryName}/releases/latest";
     public const string LatestReleaseWebUrl = $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/latest";
+    public const string ReleasesAtomFeedUrl = $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases.atom";
+
+    private static readonly Regex MarkdownLinkRegex = new(@"\[([^\]]+)\]\(([^)]+)\)", RegexOptions.Compiled);
+    private static readonly Regex HtmlTagRegex = new(@"<[^>]+>", RegexOptions.Compiled);
 
     private static readonly TimeSpan ApiTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(5);
@@ -22,11 +28,13 @@ public sealed class GitHubReleaseClient
     private readonly Func<HttpMessageHandler>? _handlerFactory;
     private readonly string _latestReleaseApiUrl;
     private readonly string _latestReleaseWebUrl;
+    private readonly string _releasesAtomFeedUrl;
 
     public GitHubReleaseClient(
         Func<HttpMessageHandler>? handlerFactory = null,
         string? latestReleaseApiUrl = null,
-        string? latestReleaseWebUrl = null)
+        string? latestReleaseWebUrl = null,
+        string? releasesAtomFeedUrl = null)
     {
         _handlerFactory = handlerFactory;
         _latestReleaseApiUrl = string.IsNullOrWhiteSpace(latestReleaseApiUrl)
@@ -35,6 +43,9 @@ public sealed class GitHubReleaseClient
         _latestReleaseWebUrl = string.IsNullOrWhiteSpace(latestReleaseWebUrl)
             ? LatestReleaseWebUrl
             : latestReleaseWebUrl;
+        _releasesAtomFeedUrl = string.IsNullOrWhiteSpace(releasesAtomFeedUrl)
+            ? ReleasesAtomFeedUrl
+            : releasesAtomFeedUrl;
     }
 
     public async Task<ReleaseInfo?> FetchLatestReleaseAsync(
@@ -268,9 +279,27 @@ public sealed class GitHubReleaseClient
         }
 
         var builder = new StringBuilder();
+        var skippingDownloadsSection = false;
         foreach (var rawLine in normalized.Split('\n'))
         {
             var line = rawLine.Trim();
+            if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                var heading = line[3..].Trim();
+                if (heading.StartsWith("Downloads", StringComparison.OrdinalIgnoreCase))
+                {
+                    skippingDownloadsSection = true;
+                    continue;
+                }
+
+                skippingDownloadsSection = false;
+                line = heading;
+            }
+            else if (skippingDownloadsSection)
+            {
+                continue;
+            }
+
             if (line.Length == 0)
             {
                 if (builder.Length > 0 && !builder.ToString().EndsWith("\n\n", StringComparison.Ordinal))
@@ -281,11 +310,7 @@ public sealed class GitHubReleaseClient
                 continue;
             }
 
-            if (line.StartsWith("## ", StringComparison.Ordinal))
-            {
-                line = line[3..].Trim();
-            }
-            else if (line.StartsWith("### ", StringComparison.Ordinal))
+            if (line.StartsWith("### ", StringComparison.Ordinal))
             {
                 line = line[4..].Trim();
             }
@@ -294,11 +319,66 @@ public sealed class GitHubReleaseClient
                 line = "• " + line[2..].Trim();
             }
 
+            line = MarkdownLinkRegex.Replace(line, "$1");
             line = line.Replace("**", string.Empty).Replace("`", string.Empty);
             builder.AppendLine(line);
         }
 
         return builder.ToString().Trim();
+    }
+
+    public static string ParseReleaseNotesFromAtomFeed(string? atomXml, string tagName)
+    {
+        if (string.IsNullOrWhiteSpace(atomXml) || string.IsNullOrWhiteSpace(tagName))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            var document = XDocument.Parse(atomXml);
+            XNamespace atomNamespace = "http://www.w3.org/2005/Atom";
+            var expectedTagSuffix = "/" + tagName.Trim();
+
+            foreach (var entry in document.Descendants(atomNamespace + "entry"))
+            {
+                var entryId = entry.Element(atomNamespace + "id")?.Value ?? string.Empty;
+                var entryLink = entry.Element(atomNamespace + "link")?.Attribute("href")?.Value ?? string.Empty;
+                var matchesTag = entryId.EndsWith(expectedTagSuffix, StringComparison.OrdinalIgnoreCase)
+                    || entryLink.EndsWith("/releases/tag/" + tagName.Trim(), StringComparison.OrdinalIgnoreCase);
+                if (!matchesTag)
+                {
+                    continue;
+                }
+
+                var htmlContent = entry.Element(atomNamespace + "content")?.Value;
+                return ConvertAtomHtmlToMarkdown(htmlContent);
+            }
+        }
+        catch
+        {
+        }
+
+        return string.Empty;
+    }
+
+    private static string ConvertAtomHtmlToMarkdown(string? html)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return string.Empty;
+        }
+
+        var text = html.Replace("\r\n", "\n");
+        text = Regex.Replace(text, @"<\s*h2[^>]*>", "\n## ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<\s*/\s*h2\s*>", "\n", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<\s*h3[^>]*>", "\n### ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<\s*/\s*h3\s*>", "\n", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<\s*li[^>]*>", "\n- ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<\s*/\s*(li|p|div|ul|ol)\s*>", "\n", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<\s*br\s*/?\s*>", "\n", RegexOptions.IgnoreCase);
+        text = HtmlTagRegex.Replace(text, string.Empty);
+        return WebUtility.HtmlDecode(text).Trim();
     }
 
     private async Task<ReleaseInfo?> FetchLatestViaWebRedirectAsync(
@@ -348,16 +428,41 @@ public sealed class GitHubReleaseClient
             new("SHA256SUMS.txt", $"{downloadPrefix}/SHA256SUMS.txt", 0)
         };
 
+        var releaseNotes = await TryFetchReleaseNotesFromAtomFeedAsync(tagName, currentVersion, cancellationToken)
+            .ConfigureAwait(false);
+
         return new ReleaseInfo(
             TagName: tagName,
             Version: version,
             HtmlUrl: targetUri.ToString(),
-            ReleaseNotes: string.Empty,
+            ReleaseNotes: releaseNotes,
             IsPrerelease: version.IsPrerelease,
             IsDraft: false,
             Assets: assets);
     }
 
+    private async Task<string> TryFetchReleaseNotesFromAtomFeedAsync(
+        string tagName,
+        SemanticVersion currentVersion,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var client = CreateHttpClient(currentVersion, ApiTimeout, allowAutoRedirect: true);
+            using var response = await client.GetAsync(_releasesAtomFeedUrl, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return string.Empty;
+            }
+
+            var xml = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return ParseReleaseNotesFromAtomFeed(xml, tagName);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
     private static void EnsureTrustedDownloadUrl(string url)
     {
         if (!IsTrustedDownloadUrl(url))

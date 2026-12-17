@@ -54,11 +54,30 @@ public sealed class GitHubReleaseClientTests
     [Fact]
     public async Task FetchLatestReleaseAsync_FallsBackToWebRedirectWhenApiRateLimited()
     {
+        const string sampleAtomXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <id>tag:github.com,2008:Repository/123/v1.4.2</id>
+                <link rel="alternate" type="text/html" href="https://github.com/moeyui1/keyboxer/releases/tag/v1.4.2"/>
+                <content type="html">&lt;h2&gt;What's Changed&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;feat: add milk frog sticker&lt;/li&gt;&lt;/ul&gt;&lt;h2&gt;Downloads / 下载说明&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;standalone.zip&lt;/li&gt;&lt;/ul&gt;</content>
+              </entry>
+            </feed>
+            """;
+
         var client = new GitHubReleaseClient(handlerFactory: () => new StubHttpMessageHandler(request =>
         {
             if (request.RequestUri!.AbsoluteUri.Contains("api.github.com", StringComparison.OrdinalIgnoreCase))
             {
                 return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            }
+
+            if (request.RequestUri!.AbsoluteUri.EndsWith("releases.atom", StringComparison.OrdinalIgnoreCase))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(sampleAtomXml, Encoding.UTF8, "application/atom+xml")
+                };
             }
 
             var redirect = new HttpResponseMessage(HttpStatusCode.Redirect);
@@ -73,6 +92,10 @@ public sealed class GitHubReleaseClientTests
         Assert.Equal(new SemanticVersion(1, 4, 2), release.Version);
         Assert.NotNull(GitHubReleaseClient.SelectPackageAsset(release, AppDistributionChannel.Standalone));
         Assert.NotNull(GitHubReleaseClient.SelectChecksumAsset(release));
+
+        var formatted = GitHubReleaseClient.FormatReleaseNotesForDisplay(release.ReleaseNotes);
+        Assert.Contains("feat: add milk frog sticker", formatted);
+        Assert.DoesNotContain("Downloads", formatted);
     }
 
     [Theory]
@@ -90,11 +113,12 @@ public sealed class GitHubReleaseClientTests
     public void FormatReleaseNotesForDisplay_ExtractsWhatsChangedSectionCleanly()
     {
         var formatted = GitHubReleaseClient.FormatReleaseNotesForDisplay(
-            "## Downloads\n- zip\n\n## What's Changed\n* **feat**: add `auto-update`");
+            "## Downloads\n- zip\n\n## What's Changed\n* **feat**: add `auto-update` ([PR #1](https://github.com/moeyui1/keyboxer))\n\n## Downloads / 下载说明\n- standalone.zip");
 
         Assert.StartsWith("What's Changed", formatted);
-        Assert.Contains("• feat: add auto-update", formatted);
+        Assert.Contains("• feat: add auto-update (PR #1)", formatted);
         Assert.DoesNotContain("Downloads", formatted);
+        Assert.DoesNotContain("standalone.zip", formatted);
     }
 
     [Fact]
