@@ -19,8 +19,9 @@ public readonly record struct MoodEmojiState(
 
 public static class MoodEmojiResolver
 {
-    public const int FocusedThreshold = 100;
-    public const int SteamingThreshold = 200;
+    public const int RelaxedThreshold = 60;
+    public const int FocusedThreshold = 140;
+    public const int SteamingThreshold = 220;
     public const int AngryThreshold = 300;
     public const int FuriousThreshold = 400;
 
@@ -33,7 +34,7 @@ public static class MoodEmojiResolver
 
     public static MoodEmojiState Resolve(int apm)
     {
-        if (apm <= 0)
+        if (apm < RelaxedThreshold)
         {
             return IdleState;
         }

@@ -7,11 +7,12 @@ public sealed class MoodEmojiResolverTests
 {
     [Theory]
     [InlineData(0, MoodEmojiStage.Idle, "😴", false)]
-    [InlineData(1, MoodEmojiStage.Relaxed, "😌", false)]
-    [InlineData(99, MoodEmojiStage.Relaxed, "😌", false)]
-    [InlineData(100, MoodEmojiStage.Focused, "🤨", false)]
-    [InlineData(199, MoodEmojiStage.Focused, "🤨", false)]
-    [InlineData(200, MoodEmojiStage.Steaming, "😤", true)]
+    [InlineData(59, MoodEmojiStage.Idle, "😴", false)]
+    [InlineData(60, MoodEmojiStage.Relaxed, "😌", false)]
+    [InlineData(139, MoodEmojiStage.Relaxed, "😌", false)]
+    [InlineData(140, MoodEmojiStage.Focused, "🤨", false)]
+    [InlineData(219, MoodEmojiStage.Focused, "🤨", false)]
+    [InlineData(220, MoodEmojiStage.Steaming, "😤", true)]
     [InlineData(299, MoodEmojiStage.Steaming, "😤", true)]
     [InlineData(300, MoodEmojiStage.Angry, "😡", true)]
     [InlineData(399, MoodEmojiStage.Angry, "😡", true)]
@@ -33,7 +34,7 @@ public sealed class MoodEmojiResolverTests
     [Fact]
     public void Resolve_IncreasesShakeIntensityAsAngerEscalates()
     {
-        var steaming = MoodEmojiResolver.Resolve(220);
+        var steaming = MoodEmojiResolver.Resolve(240);
         var angry = MoodEmojiResolver.Resolve(340);
         var furious = MoodEmojiResolver.Resolve(450);
 

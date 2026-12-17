@@ -7,10 +7,10 @@ public sealed class FlameVisualResolverTests
 {
     [Theory]
     [InlineData(0.0, FlameTier.Ember)]
-    [InlineData(0.4, FlameTier.Ember)]
-    [InlineData(1.0, FlameTier.Calm)]
-    [InlineData(149.0, FlameTier.Calm)]
-    [InlineData(150.0, FlameTier.Blazing)]
+    [InlineData(29.0, FlameTier.Ember)]
+    [InlineData(30.0, FlameTier.Calm)]
+    [InlineData(179.0, FlameTier.Calm)]
+    [InlineData(180.0, FlameTier.Blazing)]
     [InlineData(399.0, FlameTier.Blazing)]
     [InlineData(400.0, FlameTier.Inferno)]
     [InlineData(520.0, FlameTier.Inferno)]
@@ -24,9 +24,9 @@ public sealed class FlameVisualResolverTests
     public void Resolve_ReturnsFullFrameSmokingEmberWhenIdleAndGrowsMonotonicallyWhenIgnited()
     {
         var idle = FlameVisualResolver.Resolve(0);
-        var ignited = FlameVisualResolver.Resolve(10);
-        var light = FlameVisualResolver.Resolve(100);
-        var brisk = FlameVisualResolver.Resolve(260);
+        var ignited = FlameVisualResolver.Resolve(40);
+        var light = FlameVisualResolver.Resolve(120);
+        var brisk = FlameVisualResolver.Resolve(280);
         var inferno = FlameVisualResolver.Resolve(440);
 
         Assert.Equal(FlameTier.Ember, idle.Tier);

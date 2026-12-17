@@ -90,10 +90,10 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 
 | APM Range | Mood Emoji | Dynamic Flame | Milk Frog | Dynamic Color Tier |
 | --- | :---: | --- | --- | --- |
-| `0` | 😴 Sleeping `Zzz` | Smoldering glowing embers + rising smoke wisp | Shush (Idle) | Theme default |
-| `1 – 119` | 😌 → 🤨 Relaxed / Focused (`100+`) | Ignited warm growing flame | Calm side-eye | Theme default |
-| `120 – 259` | 🤨 → 😤 Focused / Steaming (`200+`) | Blazing flame (`150+`) + heat sway (`200+`) | Thinking | Sky / Deep Blue (`120+`) |
-| `260 – 399` | 😤 → 😡 Heating up / Angry (`300+`) | Roaring intense blaze | Shocked | Amber (`260+`) |
+| `0 – 99` | 😴 Sleepy (`< 60`) → 😌 Relaxed (`60+`) | Smoldering ember (`< 30`) → Ignited flame (`30+`) | Shush (Warm-up) | Theme default |
+| `100 – 199` | 😌 Relaxed → 🤨 Focused (`140+`) | Growing flame → Blazing (`180+`) | Calm side-eye | Default → Sky Blue (`120+`) |
+| `200 – 299` | 🤨 Focused → 😤 Steaming (`220+`) | Blazing + heat sway (`220+`) | Thinking | Sky Blue → Amber (`260+`) |
+| `300 – 399` | 😡 Angry | Roaring intense blaze | Shocked | Amber |
 | `400+` | 🤬 Crimson fury `#$!@` | Towering max inferno (`1.18x`, `2.0x` speed) | 64-frame laughing GIF | Coral Red (`400+` Overdrive) |
 
 ---
