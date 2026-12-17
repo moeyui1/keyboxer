@@ -67,6 +67,7 @@ public partial class OverlayWindow : Window
     private string _lastAppliedForegroundHex = string.Empty;
     private MoodEmojiState _currentMoodState = MoodEmojiResolver.IdleState;
     private FlameTier _currentFlameTier = FlameTier.Ember;
+    private MilkFrogState _currentMilkFrogState = MilkFrogResolver.ShushState;
     private AnimatedEmojiStrip? _currentStickerStrip;
     private TimeSpan _lastFrameTickTime;
     private double _stickerPhaseMs;
@@ -257,9 +258,12 @@ public partial class OverlayWindow : Window
             _currentSettings.EnableSpeedColoring,
             usesTextOutline);
 
-        var stickerDisplaySize = _currentSettings.StickerMode == OverlayStickerMode.Flame
-            ? Math.Round(_currentSizeMetrics.EmojiFontSize * 1.15)
-            : _currentSizeMetrics.EmojiFontSize;
+        var stickerDisplaySize = _currentSettings.StickerMode switch
+        {
+            OverlayStickerMode.Flame => Math.Round(_currentSizeMetrics.EmojiFontSize * 1.15),
+            OverlayStickerMode.MilkFrog => Math.Round(_currentSizeMetrics.EmojiFontSize * 1.12),
+            _ => _currentSizeMetrics.EmojiFontSize
+        };
         StickerImage.Visibility = hasSticker ? Visibility.Visible : Visibility.Collapsed;
         StickerImage.Width = stickerDisplaySize;
         StickerImage.Height = stickerDisplaySize;
@@ -294,6 +298,11 @@ public partial class OverlayWindow : Window
         if (_currentSettings.StickerMode != OverlayStickerMode.Flame)
         {
             AnimatedFlameRepository.ReleaseAll();
+        }
+
+        if (_currentSettings.StickerMode != OverlayStickerMode.MilkFrog)
+        {
+            AnimatedMilkFrogRepository.ReleaseAll();
         }
 
         StandardChartPanel.Visibility = hasChart ? Visibility.Visible : Visibility.Collapsed;
@@ -347,6 +356,7 @@ public partial class OverlayWindow : Window
         StickerNoneMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.None;
         StickerEmojiMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.MoodEmoji;
         StickerFlameMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.Flame;
+        StickerMilkFrogMenuItem.IsChecked = _currentSettings.StickerMode == OverlayStickerMode.MilkFrog;
         NumberModeNoneMenuItem.IsChecked = _currentSettings.NumberMode == OverlayNumberMode.None;
         NumberModeDigitsMenuItem.IsChecked = _currentSettings.NumberMode == OverlayNumberMode.Number;
         NumberModeBarMenuItem.IsChecked = _currentSettings.NumberMode == OverlayNumberMode.ProgressBar;
@@ -433,6 +443,7 @@ public partial class OverlayWindow : Window
         StickerNoneMenuItem.Header = strings.MenuOff;
         StickerEmojiMenuItem.Header = strings.MenuMoodEmoji;
         StickerFlameMenuItem.Header = strings.MenuDynamicFlame;
+        StickerMilkFrogMenuItem.Header = strings.MenuMilkFrog;
         ApmMeterMenuHeader.Header = strings.MenuApmMeter;
         NumberModeNoneMenuItem.Header = strings.MenuOff;
         NumberModeDigitsMenuItem.Header = strings.MenuNumberOnly;
@@ -736,6 +747,11 @@ public partial class OverlayWindow : Window
         {
             UpdateFlameAnimation(smoothApm, deltaSeconds, elapsed.TotalSeconds);
         }
+        else if (_currentSettings.StickerMode == OverlayStickerMode.MilkFrog)
+        {
+            AdvanceStickerFrame(deltaSeconds, playbackSpeed: _currentMilkFrogState.PlaybackSpeed);
+            UpdateMilkFrogShake(elapsed.TotalSeconds);
+        }
 
         if (_currentSettings.NumberMode is OverlayNumberMode.ProgressBar or OverlayNumberMode.NumberAndBar)
         {
@@ -818,7 +834,8 @@ public partial class OverlayWindow : Window
             return;
         }
 
-        if (_currentSettings.StickerMode == OverlayStickerMode.None)
+        if (_currentSettings.StickerMode == OverlayStickerMode.None
+            || (_currentSettings.StickerMode == OverlayStickerMode.MilkFrog && (_currentStickerStrip?.Frames.Count ?? 0) <= 1))
         {
             if (_refreshTimer.IsEnabled)
             {
@@ -929,6 +946,36 @@ public partial class OverlayWindow : Window
             StickerScaleTransform.ScaleY = _currentFlameScale;
             StickerImage.Opacity = _currentFlameOpacity;
             AdvanceStickerFrame(deltaSeconds: 0.0, playbackSpeed: flameState.PlaybackSpeed);
+            return;
+        }
+
+        if (_currentSettings.StickerMode == OverlayStickerMode.MilkFrog)
+        {
+            var nextFrog = MilkFrogResolver.Resolve(displayedApm);
+            var stageChanged = !_hasInitializedStickerState || nextFrog.Stage != _currentMilkFrogState.Stage;
+            _currentMilkFrogState = nextFrog;
+            _hasInitializedStickerState = true;
+
+            if (!stageChanged)
+            {
+                return;
+            }
+
+            _currentStickerStrip = AnimatedMilkFrogRepository.GetStrip(nextFrog.Stage);
+            _stickerPhaseMs = 0.0;
+            _lastStickerFrameIndex = -1;
+            AdvanceStickerFrame(deltaSeconds: 0.0, playbackSpeed: nextFrog.PlaybackSpeed);
+
+            if (nextFrog.ShakeAmplitude <= 0.0)
+            {
+                StickerShakeTransform.X = 0.0;
+                StickerShakeTransform.Y = 0.0;
+            }
+
+            if (animateTransition)
+            {
+                TriggerEmojiPopAnimation();
+            }
         }
     }
 
@@ -1017,6 +1064,25 @@ public partial class OverlayWindow : Window
         var angle = elapsedSeconds * _currentMoodState.ShakeFrequencyHz * Math.PI * 2.0;
         StickerShakeTransform.X = Math.Sin(angle) * amplitude;
         StickerShakeTransform.Y = Math.Cos(angle * 1.37) * (amplitude * 0.55);
+    }
+
+    private void UpdateMilkFrogShake(double elapsedSeconds)
+    {
+        var amplitude = _currentMilkFrogState.ShakeAmplitude;
+        if (amplitude <= 0.0)
+        {
+            if (StickerShakeTransform.X != 0.0 || StickerShakeTransform.Y != 0.0)
+            {
+                StickerShakeTransform.X = 0.0;
+                StickerShakeTransform.Y = 0.0;
+            }
+
+            return;
+        }
+
+        var angle = elapsedSeconds * _currentMilkFrogState.ShakeFrequencyHz * Math.PI * 2.0;
+        StickerShakeTransform.X = Math.Sin(angle) * amplitude;
+        StickerShakeTransform.Y = Math.Cos(angle * 1.31) * (amplitude * 0.60);
     }
 
     private void UpdateApmNumberOverdriveShake(double effectiveApm, double elapsedSeconds)
@@ -2777,6 +2843,11 @@ public partial class OverlayWindow : Window
     private void StickerFlameMenuItem_Click(object sender, RoutedEventArgs args)
     {
         SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.Flame);
+    }
+
+    private void StickerMilkFrogMenuItem_Click(object sender, RoutedEventArgs args)
+    {
+        SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.MilkFrog);
     }
 
     private bool UsesDwmFrostedLayout()

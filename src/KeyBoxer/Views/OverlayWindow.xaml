@@ -57,6 +57,10 @@
                                   Header="动态火焰（越快火越大）"
                                   IsCheckable="True"
                                   Click="StickerFlameMenuItem_Click" />
+                        <MenuItem x:Name="StickerMilkFrogMenuItem"
+                                  Header="奶蛙（随手速切换 + 狂笑动图）"
+                                  IsCheckable="True"
+                                  Click="StickerMilkFrogMenuItem_Click" />
                     </MenuItem>
                     <MenuItem x:Name="ApmMeterMenuHeader" Header="APM 显示样式">
                         <MenuItem x:Name="NumberModeNoneMenuItem"

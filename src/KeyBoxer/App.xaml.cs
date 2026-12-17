@@ -328,6 +328,11 @@ public partial class App : System.Windows.Application
         {
             AnimatedFlameRepository.ReleaseAll();
         }
+
+        if (_settings.StickerMode != OverlayStickerMode.MilkFrog)
+        {
+            AnimatedMilkFrogRepository.ReleaseAll();
+        }
     }
 
     private void ApplyAndOptionallyPersistSettings(AppSettings updatedSettings, bool persist)

@@ -22,7 +22,7 @@
 
 ## Highlights
 
-- **3-Part Modular Layout** — Independently configure **1. Sticker** (`Off / Animated Mood Emoji / Dynamic Flame`), **2. APM Meter** (`Off / Crisp Digits / Dynamic 0–400 Progress Bar / Number + Bar`, `"APM"` unit, speed colors, sliding window, repeat filtering), and **3. Chart** (`Off / 3h Peak Sparkline`). Mix and match freely — even run a standalone burning flame or overdrive turbo bar.
+- **3-Part Modular Layout** — Independently configure **1. Sticker** (`Off / Animated Mood Emoji / Dynamic Flame / Milk Frog`), **2. APM Meter** (`Off / Crisp Digits / Dynamic 0–400 Progress Bar / Number + Bar` with `400+` overdrive micro-vibration, `"APM"` unit, speed colors, sliding window, repeat filtering), and **3. Chart** (`Off / 3h Peak Sparkline`). Mix and match freely — even run a standalone burning flame, Milk Frog, or overdrive turbo bar.
 - **Dynamic 0–400 Progress Bar & Overdrive Overflow** — Replaces or accompanies APM digits with an animated color-shifting progress bar (5 speed tiers + scrolling energy shimmer); pushing past **`400 APM`** pins the gauge at full with a pulsing pressure bulge, outer energy halo, micro-tremble, and bursting sparks overflowing off the right end.
 - **Real Windows 11 Frosted Glass (Acrylic + RDP Fallback)** — Ships out of the box with **Frosted Light + Animated Mood Emoji + APM**; renders pixel-exact native Win11 DWM Acrylic blur-behind with a single specular glass rim locally, and automatically falls back to a clean translucent frosted-sheen surface in Windows Remote Desktop (RDP), Windows 10, or when Windows transparency effects are disabled.
 - **Dynamic Flame Sticker** — Smolders as a glowing ember with a delicate rising wisp of smoke when idle (`0 APM`), then ignites the moment you type and grows upward continuously into a blazing, spark-throwing white-hot inferno (`0.75x → 2.05x` phase-smooth playback).
@@ -88,14 +88,14 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 
 ## Dynamic Stickers & Speed Tiers
 
-| APM Range | Mood Emoji | Dynamic Flame | Dynamic Color Tier |
-| --- | :---: | --- | --- |
-| `0` | 😴 Sleeping `Zzz` | Smoldering glowing embers + rising smoke wisp | Theme default |
-| `1 – 79` | 😌 → 🤨 Relaxed / Focused | Ignited warm growing flame (`0.50x → 0.78x`) | Theme default |
-| `80 – 159` | 🤨 → 😤 Steaming puffs | Blazing flame + rising sparks (`0.78x → 0.98x`) | Sky / Deep Blue (`80+`) |
-| `160 – 199` | 😤 → 😡 Heating up | Roaring flame + sparks + heat sway | Amber (`160+`) |
-| `200 – 239` | 😡 Fiery red rage | White-hot inferno + dense embers (`1.04x → 1.14x`) | Amber (`160+`) |
-| `240+` | 🤬 Crimson fury `#$!@` | Towering max inferno (`1.18x`, `2.0x` speed) | Coral Red (`240+`) |
+| APM Range | Mood Emoji | Dynamic Flame | Milk Frog | Dynamic Color Tier |
+| --- | :---: | --- | --- | --- |
+| `0` | 😴 Sleeping `Zzz` | Smoldering glowing embers + rising smoke wisp | Shush (Idle) | Theme default |
+| `1 – 79` | 😌 → 🤨 Relaxed / Focused | Ignited warm growing flame (`0.50x → 0.78x`) | Calm side-eye | Theme default |
+| `80 – 159` | 🤨 → 😤 Steaming puffs | Blazing flame + rising sparks (`0.78x → 0.98x`) | Thinking | Sky / Deep Blue (`80+`) |
+| `160 – 199` | 😤 → 😡 Heating up | Roaring flame + sparks + heat sway | Shocked | Amber (`160+`) |
+| `200 – 239` | 😡 Fiery red rage | White-hot inferno + dense embers (`1.04x → 1.14x`) | Shocked | Amber (`160+`) |
+| `240+` | 🤬 Crimson fury `#$!@` | Towering max inferno (`1.18x`, `2.0x` speed) | 64-frame laughing GIF | Coral Red (`240+`) |
 
 ---
 

@@ -1,0 +1,32 @@
+{
+  "name": "Milk Frog Sticker Pack",
+  "frameSize": 72,
+  "columns": 8,
+  "stages": {
+    "Shush": {
+      "file": "frog_shush.png",
+      "frameCount": 1,
+      "frameDurationMs": 100
+    },
+    "Calm": {
+      "file": "frog_calm.png",
+      "frameCount": 1,
+      "frameDurationMs": 100
+    },
+    "Thinking": {
+      "file": "frog_thinking.png",
+      "frameCount": 1,
+      "frameDurationMs": 100
+    },
+    "Shocked": {
+      "file": "frog_shocked.png",
+      "frameCount": 1,
+      "frameDurationMs": 100
+    },
+    "Laughing": {
+      "file": "frog_laughing.png",
+      "frameCount": 64,
+      "frameDurationMs": 55
+    }
+  }
+}

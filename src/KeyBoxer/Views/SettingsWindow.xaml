@@ -326,11 +326,12 @@
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
                     <TextBlock x:Name="StickerSectionTitle" Text="1. 贴图模块（独立开关与动图主题）" Style="{StaticResource SectionTitleStyle}" />
-                    <UniformGrid x:Name="StickerModeGrid" Columns="3" />
+                    <UniformGrid x:Name="StickerModeGrid" Columns="2" />
                     <TextBlock x:Name="StickerHintText"
                                Text="情绪 Emoji 越快越愤怒 · 动态火焰待机余烬冒烟，越快火越大"
                                FontSize="11"
                                Foreground="#94A3B8"
+                               TextWrapping="Wrap"
                                Margin="3,7,0,0" />
                 </StackPanel>
             </Border>
@@ -344,6 +345,7 @@
                                Text="进度条上限 400 APM 自动变色，超出 400 触发满格过载溢出特效"
                                FontSize="11"
                                Foreground="#94A3B8"
+                               TextWrapping="Wrap"
                                Margin="3,0,0,8" />
 
                     <CheckBox x:Name="ShowApmUnitCheckBox"

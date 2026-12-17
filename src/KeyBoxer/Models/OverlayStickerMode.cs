@@ -4,5 +4,6 @@ public enum OverlayStickerMode
 {
     None,
     MoodEmoji,
-    Flame
+    Flame,
+    MilkFrog
 }

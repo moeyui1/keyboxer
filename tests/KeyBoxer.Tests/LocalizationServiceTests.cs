@@ -48,6 +48,8 @@ public sealed class LocalizationServiceTests
         Assert.NotEqual(zh.TrayStartedTitle, en.TrayStartedTitle);
         Assert.NotEqual(zh.TrayStartedCompanionBody, en.TrayStartedCompanionBody);
         Assert.NotEqual(zh.TrayStartedOverlayBody, en.TrayStartedOverlayBody);
+        Assert.NotEqual(zh.MenuMilkFrog, en.MenuMilkFrog);
+        Assert.NotEqual(zh.StickerMilkFrog, en.StickerMilkFrog);
         Assert.Contains("{0}", zh.MenuUpdateAvailableFormat);
         Assert.Contains("{0}", en.MenuUpdateAvailableFormat);
     }

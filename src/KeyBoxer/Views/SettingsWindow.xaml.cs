@@ -292,12 +292,14 @@ public partial class SettingsWindow : Window
 
         var emojiPreview = AnimatedEmojiRepository.GetSettingsPreviewIcon();
         var flamePreview = AnimatedFlameRepository.GetSettingsPreviewIcon();
+        var milkFrogPreview = AnimatedMilkFrogRepository.GetSettingsPreviewIcon();
 
         (OverlayStickerMode Mode, string Label, ImageSource? Icon)[] options =
         [
             (OverlayStickerMode.None, strings.StickerOff, null),
             (OverlayStickerMode.MoodEmoji, strings.StickerMoodEmoji, emojiPreview),
-            (OverlayStickerMode.Flame, strings.StickerDynamicFlame, flamePreview)
+            (OverlayStickerMode.Flame, strings.StickerDynamicFlame, flamePreview),
+            (OverlayStickerMode.MilkFrog, strings.StickerMilkFrog, milkFrogPreview)
         ];
 
         foreach (var option in options)

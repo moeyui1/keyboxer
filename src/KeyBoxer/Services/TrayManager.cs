@@ -22,6 +22,7 @@ public sealed class TrayManager : IDisposable
     private readonly ToolStripMenuItem _stickerNoneItem;
     private readonly ToolStripMenuItem _stickerEmojiItem;
     private readonly ToolStripMenuItem _stickerFlameItem;
+    private readonly ToolStripMenuItem _stickerMilkFrogItem;
     private readonly ToolStripMenuItem _apmMeterMenu;
     private readonly ToolStripMenuItem _numberNoneItem;
     private readonly ToolStripMenuItem _numberDigitsItem;
@@ -56,9 +57,12 @@ public sealed class TrayManager : IDisposable
         _stickerEmojiItem.Click += (_, _) => SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.MoodEmoji);
         _stickerFlameItem = new ToolStripMenuItem();
         _stickerFlameItem.Click += (_, _) => SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.Flame);
+        _stickerMilkFrogItem = new ToolStripMenuItem();
+        _stickerMilkFrogItem.Click += (_, _) => SelectStickerModeRequested?.Invoke(this, OverlayStickerMode.MilkFrog);
         _stickerMenu.DropDownItems.Add(_stickerNoneItem);
         _stickerMenu.DropDownItems.Add(_stickerEmojiItem);
         _stickerMenu.DropDownItems.Add(_stickerFlameItem);
+        _stickerMenu.DropDownItems.Add(_stickerMilkFrogItem);
 
         _apmMeterMenu = new ToolStripMenuItem();
         _numberNoneItem = new ToolStripMenuItem();
@@ -161,6 +165,7 @@ public sealed class TrayManager : IDisposable
         _stickerNoneItem.Checked = settings.StickerMode == OverlayStickerMode.None;
         _stickerEmojiItem.Checked = settings.StickerMode == OverlayStickerMode.MoodEmoji;
         _stickerFlameItem.Checked = settings.StickerMode == OverlayStickerMode.Flame;
+        _stickerMilkFrogItem.Checked = settings.StickerMode == OverlayStickerMode.MilkFrog;
         _numberNoneItem.Checked = settings.NumberMode == OverlayNumberMode.None;
         _numberDigitsItem.Checked = settings.NumberMode == OverlayNumberMode.Number;
         _numberBarItem.Checked = settings.NumberMode == OverlayNumberMode.ProgressBar;
@@ -209,6 +214,7 @@ public sealed class TrayManager : IDisposable
         _stickerNoneItem.Text = strings.MenuOff;
         _stickerEmojiItem.Text = strings.MenuMoodEmoji;
         _stickerFlameItem.Text = strings.MenuDynamicFlame;
+        _stickerMilkFrogItem.Text = strings.MenuMilkFrog;
         _apmMeterMenu.Text = strings.MenuApmMeter;
         _numberNoneItem.Text = strings.MenuOff;
         _numberDigitsItem.Text = strings.MenuNumberOnly;
