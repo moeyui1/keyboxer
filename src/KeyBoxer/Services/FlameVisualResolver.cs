@@ -18,9 +18,9 @@ public readonly record struct FlameVisualState(
 public static class FlameVisualResolver
 {
     public const double IgniteThresholdApm = 0.5;
-    public const int BlazingThreshold = 80;
-    public const int InfernoThreshold = 200;
-    public const double MaxIntensityApm = 260.0;
+    public const int BlazingThreshold = 150;
+    public const int InfernoThreshold = 400;
+    public const double MaxIntensityApm = 450.0;
     public const double EmberScale = 1.0;
     public const double EmberOpacity = 0.96;
     public const double EmberPlaybackSpeed = 0.85;
@@ -49,8 +49,8 @@ public static class FlameVisualResolver
         var scale = MinActiveScale + eased * (MaxScale - MinActiveScale);
         var opacity = MinActiveOpacity + eased * (1.0 - MinActiveOpacity);
         var playbackSpeed = MinActivePlaybackSpeed + eased * (MaxPlaybackSpeed - MinActivePlaybackSpeed);
-        var swayAmplitude = safeApm >= 120.0
-            ? Math.Clamp((safeApm - 120.0) / 140.0, 0.0, 1.0) * 0.95
+        var swayAmplitude = safeApm >= 200.0
+            ? Math.Clamp((safeApm - 200.0) / 250.0, 0.0, 1.0) * 0.95
             : 0.0;
 
         var tier = safeApm >= InfernoThreshold

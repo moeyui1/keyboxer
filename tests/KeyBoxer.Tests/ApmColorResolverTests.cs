@@ -8,13 +8,13 @@ public sealed class ApmColorResolverTests
 {
     [Theory]
     [InlineData(0, ApmSpeedTier.Normal, "#F8FAFC")]
-    [InlineData(79, ApmSpeedTier.Normal, "#F8FAFC")]
-    [InlineData(80, ApmSpeedTier.Active, ApmColorResolver.DarkActiveHex)]
-    [InlineData(159, ApmSpeedTier.Active, ApmColorResolver.DarkActiveHex)]
-    [InlineData(160, ApmSpeedTier.Fast, ApmColorResolver.DarkFastHex)]
-    [InlineData(239, ApmSpeedTier.Fast, ApmColorResolver.DarkFastHex)]
-    [InlineData(240, ApmSpeedTier.Blazing, ApmColorResolver.DarkBlazingHex)]
-    [InlineData(360, ApmSpeedTier.Blazing, ApmColorResolver.DarkBlazingHex)]
+    [InlineData(119, ApmSpeedTier.Normal, "#F8FAFC")]
+    [InlineData(120, ApmSpeedTier.Active, ApmColorResolver.DarkActiveHex)]
+    [InlineData(259, ApmSpeedTier.Active, ApmColorResolver.DarkActiveHex)]
+    [InlineData(260, ApmSpeedTier.Fast, ApmColorResolver.DarkFastHex)]
+    [InlineData(399, ApmSpeedTier.Fast, ApmColorResolver.DarkFastHex)]
+    [InlineData(400, ApmSpeedTier.Blazing, ApmColorResolver.DarkBlazingHex)]
+    [InlineData(520, ApmSpeedTier.Blazing, ApmColorResolver.DarkBlazingHex)]
     public void Resolve_UsesDarkPaletteAcrossThresholdsOnObsidianTheme(int apm, ApmSpeedTier expectedTier, string expectedHex)
     {
         var settings = AppSettings.CreateDefault();
@@ -28,9 +28,9 @@ public sealed class ApmColorResolverTests
     }
 
     [Theory]
-    [InlineData(90, ApmSpeedTier.Active, ApmColorResolver.LightActiveHex)]
-    [InlineData(180, ApmSpeedTier.Fast, ApmColorResolver.LightFastHex)]
-    [InlineData(260, ApmSpeedTier.Blazing, ApmColorResolver.LightBlazingHex)]
+    [InlineData(140, ApmSpeedTier.Active, ApmColorResolver.LightActiveHex)]
+    [InlineData(280, ApmSpeedTier.Fast, ApmColorResolver.LightFastHex)]
+    [InlineData(420, ApmSpeedTier.Blazing, ApmColorResolver.LightBlazingHex)]
     public void Resolve_UsesHighContrastLightPaletteOnFrostedLightTheme(int apm, ApmSpeedTier expectedTier, string expectedHex)
     {
         var theme = ThemeCatalog.GetByIdOrDefault(ThemeCatalog.FrostedLightId);

@@ -8,13 +8,13 @@ public sealed class MilkFrogResolverTests
     [Theory]
     [InlineData(0, MilkFrogStage.Shush, false)]
     [InlineData(1, MilkFrogStage.Calm, false)]
-    [InlineData(79, MilkFrogStage.Calm, false)]
-    [InlineData(80, MilkFrogStage.Thinking, false)]
-    [InlineData(159, MilkFrogStage.Thinking, false)]
-    [InlineData(160, MilkFrogStage.Shocked, true)]
-    [InlineData(239, MilkFrogStage.Shocked, true)]
-    [InlineData(240, MilkFrogStage.Laughing, true)]
-    [InlineData(420, MilkFrogStage.Laughing, true)]
+    [InlineData(119, MilkFrogStage.Calm, false)]
+    [InlineData(120, MilkFrogStage.Thinking, false)]
+    [InlineData(259, MilkFrogStage.Thinking, false)]
+    [InlineData(260, MilkFrogStage.Shocked, true)]
+    [InlineData(399, MilkFrogStage.Shocked, true)]
+    [InlineData(400, MilkFrogStage.Laughing, true)]
+    [InlineData(520, MilkFrogStage.Laughing, true)]
     public void Resolve_SwitchesMilkFrogStagesAcrossApmThresholds(
         int apm,
         MilkFrogStage expectedStage,
@@ -29,8 +29,8 @@ public sealed class MilkFrogResolverTests
     [Fact]
     public void Resolve_AcceleratesLaughingPlaybackAndShakeAtHighApm()
     {
-        var baseLaugh = MilkFrogResolver.Resolve(240);
-        var turboLaugh = MilkFrogResolver.Resolve(420);
+        var baseLaugh = MilkFrogResolver.Resolve(400);
+        var turboLaugh = MilkFrogResolver.Resolve(560);
 
         Assert.Equal(MilkFrogStage.Laughing, baseLaugh.Stage);
         Assert.Equal(MilkFrogStage.Laughing, turboLaugh.Stage);

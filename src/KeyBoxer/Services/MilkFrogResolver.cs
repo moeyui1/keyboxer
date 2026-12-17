@@ -17,9 +17,9 @@ public readonly record struct MilkFrogState(
 
 public static class MilkFrogResolver
 {
-    public const int ThinkingThreshold = 80;
-    public const int ShockedThreshold = 160;
-    public const int LaughingThreshold = 240;
+    public const int ThinkingThreshold = 120;
+    public const int ShockedThreshold = 260;
+    public const int LaughingThreshold = 400;
 
     public static readonly MilkFrogState ShushState = new(MilkFrogStage.Shush, 0.0, 0.0, 1.0);
     public static readonly MilkFrogState CalmState = new(MilkFrogStage.Calm, 0.0, 0.0, 1.0);

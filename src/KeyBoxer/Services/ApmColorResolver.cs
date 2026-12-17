@@ -14,9 +14,9 @@ public readonly record struct ApmColorResult(string ForegroundHex, ApmSpeedTier 
 
 public static class ApmColorResolver
 {
-    public const int ActiveThreshold = 80;
-    public const int FastThreshold = 160;
-    public const int BlazingThreshold = 240;
+    public const int ActiveThreshold = 120;
+    public const int FastThreshold = 260;
+    public const int BlazingThreshold = 400;
 
     public const string DarkActiveHex = "#38BDF8";
     public const string DarkFastHex = "#F59E0B";

@@ -356,7 +356,7 @@
                               Unchecked="ShowApmUnitCheckBox_Changed" />
 
                     <CheckBox x:Name="SpeedColoringCheckBox"
-                              Content="按 APM 阈值自动变色（80 / 160 / 240+）"
+                              Content="按 APM 阈值自动变色（120 / 260 / 400+）"
                               Foreground="#E2E8F0"
                               Margin="0,0,0,7"
                               Checked="SpeedColoringCheckBox_Changed"

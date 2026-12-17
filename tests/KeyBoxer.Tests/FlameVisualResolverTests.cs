@@ -9,11 +9,11 @@ public sealed class FlameVisualResolverTests
     [InlineData(0.0, FlameTier.Ember)]
     [InlineData(0.4, FlameTier.Ember)]
     [InlineData(1.0, FlameTier.Calm)]
-    [InlineData(79.0, FlameTier.Calm)]
-    [InlineData(80.0, FlameTier.Blazing)]
-    [InlineData(199.0, FlameTier.Blazing)]
-    [InlineData(200.0, FlameTier.Inferno)]
-    [InlineData(340.0, FlameTier.Inferno)]
+    [InlineData(149.0, FlameTier.Calm)]
+    [InlineData(150.0, FlameTier.Blazing)]
+    [InlineData(399.0, FlameTier.Blazing)]
+    [InlineData(400.0, FlameTier.Inferno)]
+    [InlineData(520.0, FlameTier.Inferno)]
     public void Resolve_SelectsExpectedFlameTierAcrossThresholds(double apm, FlameTier expectedTier)
     {
         var state = FlameVisualResolver.Resolve(apm);
@@ -25,9 +25,9 @@ public sealed class FlameVisualResolverTests
     {
         var idle = FlameVisualResolver.Resolve(0);
         var ignited = FlameVisualResolver.Resolve(10);
-        var light = FlameVisualResolver.Resolve(60);
-        var brisk = FlameVisualResolver.Resolve(140);
-        var inferno = FlameVisualResolver.Resolve(260);
+        var light = FlameVisualResolver.Resolve(100);
+        var brisk = FlameVisualResolver.Resolve(260);
+        var inferno = FlameVisualResolver.Resolve(440);
 
         Assert.Equal(FlameTier.Ember, idle.Tier);
         Assert.Equal(FlameVisualResolver.EmberScale, idle.Scale, precision: 5);

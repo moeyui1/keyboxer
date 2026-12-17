@@ -19,10 +19,10 @@ public readonly record struct MoodEmojiState(
 
 public static class MoodEmojiResolver
 {
-    public const int FocusedThreshold = 60;
-    public const int SteamingThreshold = 120;
-    public const int AngryThreshold = 180;
-    public const int FuriousThreshold = 240;
+    public const int FocusedThreshold = 100;
+    public const int SteamingThreshold = 200;
+    public const int AngryThreshold = 300;
+    public const int FuriousThreshold = 400;
 
     public static readonly MoodEmojiState IdleState = new(MoodEmojiStage.Idle, "😴", "#94A3B8", 0.0, 0.0);
     public static readonly MoodEmojiState RelaxedState = new(MoodEmojiStage.Relaxed, "😌", "#34D399", 0.0, 0.0);

@@ -8,15 +8,15 @@ public sealed class MoodEmojiResolverTests
     [Theory]
     [InlineData(0, MoodEmojiStage.Idle, "😴", false)]
     [InlineData(1, MoodEmojiStage.Relaxed, "😌", false)]
-    [InlineData(59, MoodEmojiStage.Relaxed, "😌", false)]
-    [InlineData(60, MoodEmojiStage.Focused, "🤨", false)]
-    [InlineData(119, MoodEmojiStage.Focused, "🤨", false)]
-    [InlineData(120, MoodEmojiStage.Steaming, "😤", true)]
-    [InlineData(179, MoodEmojiStage.Steaming, "😤", true)]
-    [InlineData(180, MoodEmojiStage.Angry, "😡", true)]
-    [InlineData(239, MoodEmojiStage.Angry, "😡", true)]
-    [InlineData(240, MoodEmojiStage.Furious, "🤬", true)]
-    [InlineData(380, MoodEmojiStage.Furious, "🤬", true)]
+    [InlineData(99, MoodEmojiStage.Relaxed, "😌", false)]
+    [InlineData(100, MoodEmojiStage.Focused, "🤨", false)]
+    [InlineData(199, MoodEmojiStage.Focused, "🤨", false)]
+    [InlineData(200, MoodEmojiStage.Steaming, "😤", true)]
+    [InlineData(299, MoodEmojiStage.Steaming, "😤", true)]
+    [InlineData(300, MoodEmojiStage.Angry, "😡", true)]
+    [InlineData(399, MoodEmojiStage.Angry, "😡", true)]
+    [InlineData(400, MoodEmojiStage.Furious, "🤬", true)]
+    [InlineData(520, MoodEmojiStage.Furious, "🤬", true)]
     public void Resolve_EscalatesEmojiAndShakeAcrossApmThresholds(
         int apm,
         MoodEmojiStage expectedStage,
@@ -33,9 +33,9 @@ public sealed class MoodEmojiResolverTests
     [Fact]
     public void Resolve_IncreasesShakeIntensityAsAngerEscalates()
     {
-        var steaming = MoodEmojiResolver.Resolve(140);
-        var angry = MoodEmojiResolver.Resolve(200);
-        var furious = MoodEmojiResolver.Resolve(280);
+        var steaming = MoodEmojiResolver.Resolve(220);
+        var angry = MoodEmojiResolver.Resolve(340);
+        var furious = MoodEmojiResolver.Resolve(450);
 
         Assert.True(steaming.ShakeAmplitude < angry.ShakeAmplitude);
         Assert.True(angry.ShakeAmplitude < furious.ShakeAmplitude);

@@ -31,7 +31,7 @@
 - **Anti-Repeat & Anti-Spam Filtering** — Automatically ignores OS key-hold auto-repeat (with `1.5s` stuck-key self-recovery) and, by default, ignores consecutive taps of the exact same key (such as spamming Space). Toggleable in Settings.
 - **Responsive Smoothed APM** — Configurable sliding window (`5s / 10s / 30s / 60s`, default `10s`) rendered at `30Hz` with exponential damping and crisp tabular numerals (`APM` unit toggleable).
 - **3-Hour Rolling Peak Sparkline** — Tracks 5-minute peak buckets across a rolling 3-hour window (36 points) and persists history across restarts.
-- **Adaptive Speed Coloring** — Automatically shifts color across speed tiers (`80 / 160 / 240+ APM`) with surface-luminance-aware palettes so both dark and light themes stay razor-sharp.
+- **Adaptive Speed Coloring** — Automatically shifts color across speed tiers (`120 / 260 / 400+ APM`) with surface-luminance-aware palettes so both dark and light themes stay razor-sharp.
 - **Embedded Designer Typography & Bilingual UI** — Ships with embedded `Outfit`, `JetBrains Mono`, and `Chakra Petch` HUD fonts (SIL OFL) and instant live **English / 简体中文** UI switching (`System / 简体中文 / English`).
 - **Ultra-Lean Performance** — Uses WPF software layered rendering (`RenderMode.SoftwareOnly`) to skip 100+ MB GPU driver overhead, adaptive frame pacing (`0%` idle CPU when stickers are off, `20fps` idle / `30fps` active with stickers), and low-memory Workstation GC.
 - **Auto-Check & Verified One-Click Updates** — Quietly checks GitHub Releases in the background (with zero idle socket overhead and API rate-limit fallback), matches your `Standalone` or `Portable` package automatically, verifies `SHA256SUMS.txt` integrity before extraction, and applies updates in place with automatic backup & restart.
@@ -91,11 +91,10 @@ Grab the latest pre-built package from **[GitHub Releases](https://github.com/mo
 | APM Range | Mood Emoji | Dynamic Flame | Milk Frog | Dynamic Color Tier |
 | --- | :---: | --- | --- | --- |
 | `0` | 😴 Sleeping `Zzz` | Smoldering glowing embers + rising smoke wisp | Shush (Idle) | Theme default |
-| `1 – 79` | 😌 → 🤨 Relaxed / Focused | Ignited warm growing flame (`0.50x → 0.78x`) | Calm side-eye | Theme default |
-| `80 – 159` | 🤨 → 😤 Steaming puffs | Blazing flame + rising sparks (`0.78x → 0.98x`) | Thinking | Sky / Deep Blue (`80+`) |
-| `160 – 199` | 😤 → 😡 Heating up | Roaring flame + sparks + heat sway | Shocked | Amber (`160+`) |
-| `200 – 239` | 😡 Fiery red rage | White-hot inferno + dense embers (`1.04x → 1.14x`) | Shocked | Amber (`160+`) |
-| `240+` | 🤬 Crimson fury `#$!@` | Towering max inferno (`1.18x`, `2.0x` speed) | 64-frame laughing GIF | Coral Red (`240+`) |
+| `1 – 119` | 😌 → 🤨 Relaxed / Focused (`100+`) | Ignited warm growing flame | Calm side-eye | Theme default |
+| `120 – 259` | 🤨 → 😤 Focused / Steaming (`200+`) | Blazing flame (`150+`) + heat sway (`200+`) | Thinking | Sky / Deep Blue (`120+`) |
+| `260 – 399` | 😤 → 😡 Heating up / Angry (`300+`) | Roaring intense blaze | Shocked | Amber (`260+`) |
+| `400+` | 🤬 Crimson fury `#$!@` | Towering max inferno (`1.18x`, `2.0x` speed) | 64-frame laughing GIF | Coral Red (`400+` Overdrive) |
 
 ---
 

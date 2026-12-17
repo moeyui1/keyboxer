@@ -36,9 +36,9 @@ public sealed class ApmProgressBarResolverTests
     {
         var idle = ApmProgressBarResolver.Resolve(0, isLightSurface: false, enableSpeedColoring: true);
         var calm = ApmProgressBarResolver.Resolve(45, isLightSurface: false, enableSpeedColoring: true);
-        var brisk = ApmProgressBarResolver.Resolve(120, isLightSurface: false, enableSpeedColoring: true);
-        var fast = ApmProgressBarResolver.Resolve(195, isLightSurface: false, enableSpeedColoring: true);
-        var blazing = ApmProgressBarResolver.Resolve(310, isLightSurface: false, enableSpeedColoring: true);
+        var brisk = ApmProgressBarResolver.Resolve(160, isLightSurface: false, enableSpeedColoring: true);
+        var fast = ApmProgressBarResolver.Resolve(280, isLightSurface: false, enableSpeedColoring: true);
+        var blazing = ApmProgressBarResolver.Resolve(360, isLightSurface: false, enableSpeedColoring: true);
         var overdrive = ApmProgressBarResolver.Resolve(480, isLightSurface: false, enableSpeedColoring: true);
 
         Assert.Equal(0.0, idle.ShimmerSpeed, precision: 5);

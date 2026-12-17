@@ -261,17 +261,30 @@ public partial class OverlayWindow : Window
         var stickerDisplaySize = _currentSettings.StickerMode switch
         {
             OverlayStickerMode.Flame => Math.Round(_currentSizeMetrics.EmojiFontSize * 1.15),
-            OverlayStickerMode.MilkFrog => Math.Round(_currentSizeMetrics.EmojiFontSize * 1.12),
+            OverlayStickerMode.MilkFrog => Math.Round(_currentSizeMetrics.EmojiFontSize * 1.32),
             _ => _currentSizeMetrics.EmojiFontSize
         };
         StickerImage.Visibility = hasSticker ? Visibility.Visible : Visibility.Collapsed;
         StickerImage.Width = stickerDisplaySize;
         StickerImage.Height = stickerDisplaySize;
-        StickerImage.Margin = new Thickness(
-            0.0,
-            0.0,
-            hasMiddleModule ? (_currentSizeMetrics.Preset == OverlaySizePreset.Small ? 4.5 : (_currentSizeMetrics.Preset == OverlaySizePreset.Large ? 7.5 : 6.0)) : 0.0,
-            0.0);
+        var rightGap = hasMiddleModule
+            ? (_currentSizeMetrics.Preset == OverlaySizePreset.Small ? 4.5 : (_currentSizeMetrics.Preset == OverlaySizePreset.Large ? 7.5 : 6.0))
+            : 0.0;
+        if (_currentSettings.StickerMode == OverlayStickerMode.MilkFrog)
+        {
+            var verticalInset = _currentSizeMetrics.Preset == OverlaySizePreset.Small
+                ? -2.5
+                : (_currentSizeMetrics.Preset == OverlaySizePreset.Large ? -4.5 : -3.5);
+            var leftInset = _currentSizeMetrics.Preset == OverlaySizePreset.Small
+                ? -4.0
+                : (_currentSizeMetrics.Preset == OverlaySizePreset.Large ? -6.5 : -5.0);
+            var rightMargin = hasMiddleModule ? Math.Max(3.0, rightGap - 1.0) : leftInset;
+            StickerImage.Margin = new Thickness(leftInset, verticalInset, rightMargin, verticalInset);
+        }
+        else
+        {
+            StickerImage.Margin = new Thickness(0.0, 0.0, rightGap, 0.0);
+        }
 
         StickerScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         StickerScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);

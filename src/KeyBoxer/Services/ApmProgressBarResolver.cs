@@ -77,21 +77,21 @@ public static class ApmProgressBarResolver
                 GlowHex: "#FB923C");
         }
 
-        if (clampedApm >= 240.0)
+        if (clampedApm >= 330.0)
         {
             return isLightSurface
                 ? new ApmProgressBarState(fillRatio, false, 0.0, shimmerSpeed, "#EA580C", "#E11D48", "#FB7185")
                 : new ApmProgressBarState(fillRatio, false, 0.0, shimmerSpeed, "#F97316", "#FB7185", "#FDA4AF");
         }
 
-        if (clampedApm >= 160.0)
+        if (clampedApm >= 260.0)
         {
             return isLightSurface
                 ? new ApmProgressBarState(fillRatio, false, 0.0, shimmerSpeed, "#D97706", "#EA580C", "#F59E0B")
                 : new ApmProgressBarState(fillRatio, false, 0.0, shimmerSpeed, "#F59E0B", "#FB923C", "#FCD34D");
         }
 
-        if (clampedApm >= 80.0)
+        if (clampedApm >= 120.0)
         {
             return isLightSurface
                 ? new ApmProgressBarState(fillRatio, false, 0.0, shimmerSpeed, "#0284C7", "#2563EB", "#38BDF8")
