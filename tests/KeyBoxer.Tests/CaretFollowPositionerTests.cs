@@ -294,4 +294,116 @@ public sealed class CaretFollowPositionerTests
     {
         Assert.Equal(expectedSuppress, CaretFollowPositioner.ShouldSuppressForWindowBand(windowBand));
     }
+
+    [Fact]
+    public void AvoidImeCandidateRect_LiftsCapsuleCleanlyAboveUpwardFlippedCandidateBar()
+    {
+        var workAreaPx = new PixelRect(0, 0, 1920, 1040);
+        var caretPx = new PixelRect(420, 960, 422, 982);
+        var upwardImeCandidatePx = new PixelRect(408, 902, 760, 952);
+
+        var initialTarget = CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
+            caretPx,
+            capsuleWidthDip: 95,
+            capsuleHeightDip: 30,
+            targetMonitorWorkAreaPx: workAreaPx,
+            targetScaleX: 1.0,
+            targetScaleY: 1.0);
+
+        var adjusted = CaretFollowPositioner.AvoidImeCandidateRect(
+            initialTarget,
+            caretPx,
+            capsuleWidthDip: 95,
+            capsuleHeightDip: 30,
+            targetMonitorWorkAreaPx: workAreaPx,
+            imeCandidateRectPx: upwardImeCandidatePx,
+            targetScaleX: 1.0,
+            targetScaleY: 1.0);
+
+        Assert.Equal(initialTarget.Left, adjusted.Left);
+        Assert.True(adjusted.Top + 30 <= upwardImeCandidatePx.Top);
+        Assert.Equal(864, adjusted.Top);
+
+        var belowImeCandidatePx = new PixelRect(408, 990, 760, 1036);
+        var untouched = CaretFollowPositioner.AvoidImeCandidateRect(
+            initialTarget,
+            caretPx,
+            capsuleWidthDip: 95,
+            capsuleHeightDip: 30,
+            targetMonitorWorkAreaPx: workAreaPx,
+            imeCandidateRectPx: belowImeCandidatePx,
+            targetScaleX: 1.0,
+            targetScaleY: 1.0);
+
+        Assert.Equal(initialTarget, untouched);
+    }
+
+    [Fact]
+    public void BuildUpwardImeClearanceRect_OnlyTriggersNearBottomOfMonitorWorkArea()
+    {
+        var workAreaPx = new PixelRect(0, 0, 2880, 1560);
+
+        var midScreenCaret = new PixelRect(800, 600, 802, 636);
+        var midClearance = CaretFollowPositioner.BuildUpwardImeClearanceRect(midScreenCaret, workAreaPx, 1.5, 1.5);
+        Assert.True(midClearance.IsEmpty);
+
+        var bottomScreenCaret = new PixelRect(800, 1460, 802, 1496);
+        var bottomClearance = CaretFollowPositioner.BuildUpwardImeClearanceRect(bottomScreenCaret, workAreaPx, 1.5, 1.5);
+        Assert.False(bottomClearance.IsEmpty);
+        Assert.True(bottomClearance.Bottom < bottomScreenCaret.Top);
+        Assert.True(bottomClearance.Top < bottomClearance.Bottom);
+    }
+
+    [Fact]
+    public void ComputeTargetCapsulePixelPositionForInputBoxEnd_AnchorsAtRightEndAndLiftsWhenCaretApproaches()
+    {
+        var workAreaPx = new PixelRect(0, 0, 3840, 2064);
+        var chatGptInputBoxPx = new PixelRect(1168, 1864, 2593, 1944);
+        var leftSideCaretPx = new PixelRect(1500, 1866, 1502, 1902);
+
+        var inlineTarget = CaretFollowPositioner.ComputeTargetCapsulePixelPositionForInputBoxEnd(
+            leftSideCaretPx,
+            chatGptInputBoxPx,
+            capsuleWidthDip: 90,
+            capsuleHeightDip: 29,
+            targetMonitorWorkAreaPx: workAreaPx,
+            targetScaleX: 2.0,
+            targetScaleY: 2.0);
+
+        Assert.Equal(2401, inlineTarget.Left);
+        Assert.Equal(1875, inlineTarget.Top);
+
+        var rightEndCaretPx = new PixelRect(2420, 1866, 2422, 1902);
+        var liftedTarget = CaretFollowPositioner.ComputeTargetCapsulePixelPositionForInputBoxEnd(
+            rightEndCaretPx,
+            chatGptInputBoxPx,
+            capsuleWidthDip: 90,
+            capsuleHeightDip: 29,
+            targetMonitorWorkAreaPx: workAreaPx,
+            targetScaleX: 2.0,
+            targetScaleY: 2.0);
+
+        Assert.Equal(2401, liftedTarget.Left);
+        Assert.True(liftedTarget.Top + 58 <= chatGptInputBoxPx.Top);
+
+        var fullPageEditorPx = new PixelRect(0, 0, 3840, 1900);
+        var fallbackTarget = CaretFollowPositioner.ComputeTargetCapsulePixelPositionForInputBoxEnd(
+            leftSideCaretPx,
+            fullPageEditorPx,
+            capsuleWidthDip: 90,
+            capsuleHeightDip: 29,
+            targetMonitorWorkAreaPx: workAreaPx,
+            targetScaleX: 2.0,
+            targetScaleY: 2.0);
+
+        var expectedCaretAbove = CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
+            leftSideCaretPx,
+            capsuleWidthDip: 90,
+            capsuleHeightDip: 29,
+            targetMonitorWorkAreaPx: workAreaPx,
+            targetScaleX: 2.0,
+            targetScaleY: 2.0);
+
+        Assert.Equal(expectedCaretAbove, fallbackTarget);
+    }
 }

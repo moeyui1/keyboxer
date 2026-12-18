@@ -1363,6 +1363,7 @@ public partial class OverlayWindow : Window
 
         if (_currentSettings.FollowTypingCaret)
         {
+            _caretTracker?.SetPreferInputBoxBounds(_currentSettings.CompanionAnchor == CompanionAnchorMode.InputBoxEnd);
             if (_caretTracker is null)
             {
                 _savedHomeWindowPoint = new WindowPoint(Left, Top);
@@ -1374,6 +1375,7 @@ public partial class OverlayWindow : Window
                 }
 
                 _caretTracker = new CaretPositionTracker(OnCaretMeasuredFromBackground);
+                _caretTracker.SetPreferInputBoxBounds(_currentSettings.CompanionAnchor == CompanionAnchorMode.InputBoxEnd);
 
                 if (_isSettingsPreviewActive)
                 {
@@ -1432,12 +1434,12 @@ public partial class OverlayWindow : Window
         UpdateRefreshTimerSchedule(Math.Max(0, _lastDisplayedApm), _apmCalculator.RawApm);
     }
 
-    private void OnCaretMeasuredFromBackground(CaretPixelRect? caretPixelRect)
+    private void OnCaretMeasuredFromBackground(CaretProbeResult? probeResult)
     {
-        Dispatcher.BeginInvoke(() => OnCaretMeasuredOnUiThread(caretPixelRect), DispatcherPriority.Render);
+        Dispatcher.BeginInvoke(() => OnCaretMeasuredOnUiThread(probeResult), DispatcherPriority.Render);
     }
 
-    private void OnCaretMeasuredOnUiThread(CaretPixelRect? caretPixelRect)
+    private void OnCaretMeasuredOnUiThread(CaretProbeResult? probeResult)
     {
         if (!_isPositionInitialized
             || !_currentSettings.FollowTypingCaret
@@ -1451,7 +1453,7 @@ public partial class OverlayWindow : Window
 
         var now = _monotonicClock.Elapsed;
 
-        if (caretPixelRect is null)
+        if (probeResult is null)
         {
             if (_caretFollowPhase == CaretFollowPhase.CompanionVisible)
             {
@@ -1467,11 +1469,12 @@ public partial class OverlayWindow : Window
             return;
         }
 
+        var caretRect = probeResult.Value.CaretRect;
         var caretPx = new PixelRect(
-            caretPixelRect.Value.Left,
-            caretPixelRect.Value.Top,
-            caretPixelRect.Value.Right,
-            caretPixelRect.Value.Bottom);
+            caretRect.Left,
+            caretRect.Top,
+            caretRect.Right,
+            caretRect.Bottom);
         var (targetWorkAreaPx, targetScaleX, targetScaleY) = ResolveTargetMonitorMetrics(caretPx);
         var caretDip = new CaretDipRect(
             caretPx.Left / targetScaleX,
@@ -1484,14 +1487,43 @@ public partial class OverlayWindow : Window
         }
 
         var visual = MeasureVisualCapsule(forceLayout: false);
-        var targetCapsulePx = CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
-            caretPx,
-            visual.Width,
-            visual.Height,
-            targetWorkAreaPx,
-            targetScaleX,
-            targetScaleY,
-            _lastCaretCapsulePixelPosition);
+        var targetCapsulePx = _currentSettings.CompanionAnchor == CompanionAnchorMode.InputBoxEnd
+            ? CaretFollowPositioner.ComputeTargetCapsulePixelPositionForInputBoxEnd(
+                caretPx,
+                probeResult.Value.FocusedInputBoxPx,
+                visual.Width,
+                visual.Height,
+                targetWorkAreaPx,
+                targetScaleX,
+                targetScaleY,
+                _lastCaretCapsulePixelPosition)
+            : CaretFollowPositioner.ComputeTargetCapsulePixelPosition(
+                caretPx,
+                visual.Width,
+                visual.Height,
+                targetWorkAreaPx,
+                targetScaleX,
+                targetScaleY,
+                _lastCaretCapsulePixelPosition);
+
+        var imeAvoidRectPx = !probeResult.Value.ImeCandidateRectPx.IsEmpty
+            ? probeResult.Value.ImeCandidateRectPx
+            : probeResult.Value.IsNativeCjkImeActive
+                ? CaretFollowPositioner.BuildUpwardImeClearanceRect(caretPx, targetWorkAreaPx, targetScaleX, targetScaleY)
+                : default;
+        if (!imeAvoidRectPx.IsEmpty)
+        {
+            targetCapsulePx = CaretFollowPositioner.AvoidImeCandidateRect(
+                targetCapsulePx,
+                caretPx,
+                visual.Width,
+                visual.Height,
+                targetWorkAreaPx,
+                imeAvoidRectPx,
+                targetScaleX,
+                targetScaleY,
+                _lastCaretCapsulePixelPosition);
+        }
 
         _caretLostSince = null;
         _lastCaretCapsulePixelPosition = targetCapsulePx;

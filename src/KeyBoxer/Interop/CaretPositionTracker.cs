@@ -14,19 +14,27 @@ public readonly record struct CaretPixelRect(int Left, int Top, int Width, int H
     public int Bottom => Top + Height;
 }
 
+public readonly record struct CaretProbeResult(
+    CaretPixelRect CaretRect,
+    PixelRect FocusedInputBoxPx = default,
+    PixelRect ImeCandidateRectPx = default,
+    bool IsNativeCjkImeActive = false);
+
 internal sealed class CaretPositionTracker : IDisposable
 {
     private static readonly uint CurrentProcessId = unchecked((uint)Environment.ProcessId);
     private static readonly TimeSpan MinimumProbeInterval = TimeSpan.FromMilliseconds(90);
     private static readonly TimeSpan ActiveCaretVerifyInterval = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan MinimumUiaProbeInterval = TimeSpan.FromMilliseconds(320);
+    private static readonly TimeSpan MinimumInputBoxUiaHydrateInterval = TimeSpan.FromMilliseconds(650);
     private static readonly TimeSpan ActiveTypingWindow = TimeSpan.FromMilliseconds(2000);
     private static readonly TimeSpan BlinkHoldWindow = TimeSpan.FromMilliseconds(1200);
     private static readonly Guid AccessibleInterfaceId = typeof(IAccessible).GUID;
 
-    private readonly Action<CaretPixelRect?> _onCaretMeasured;
+    private readonly Action<CaretProbeResult?> _onCaretMeasured;
     private readonly AutoResetEvent _wakeSignal = new(false);
     private readonly StringBuilder _classNameBuffer = new(64);
+    private readonly ImeCandidateWindowDetector _imeDetector = new();
     private readonly Thread _workerThread;
     private readonly NativeMethods.WinEventDelegate _caretLocationCallback;
     private readonly NativeMethods.WinEventDelegate _caretHideCallback;
@@ -37,14 +45,18 @@ internal sealed class CaretPositionTracker : IDisposable
     private IntPtr _focusEventHook;
     private volatile bool _isDisposed;
     private volatile bool _isTrackingActive;
+    private volatile bool _preferInputBoxBounds = true;
     private int _pendingSingleProbe;
     private long _lastProbeTickMs;
     private long _lastUiaProbeTickMs;
+    private long _lastInputBoxUiaTickMs;
     private long _lastTypingTickMs;
     private IntPtr _lastBlinkingCaretWindow;
     private long _lastBlinkingTickMs;
+    private IntPtr _lastHydratedUiaWindowHandle;
+    private PixelRect _lastHydratedUiaInputBoxPx;
 
-    public CaretPositionTracker(Action<CaretPixelRect?> onCaretMeasured)
+    public CaretPositionTracker(Action<CaretProbeResult?> onCaretMeasured)
     {
         _onCaretMeasured = onCaretMeasured;
         _caretLocationCallback = HandleCaretWinEvent;
@@ -90,6 +102,11 @@ internal sealed class CaretPositionTracker : IDisposable
     public void SetTrackingActive(bool active)
     {
         _isTrackingActive = active;
+    }
+
+    public void SetPreferInputBoxBounds(bool preferInputBoxBounds)
+    {
+        _preferInputBoxBounds = preferInputBoxBounds;
     }
 
     public void RequestSingleProbe()
@@ -239,15 +256,15 @@ internal sealed class CaretPositionTracker : IDisposable
             }
 
             _lastProbeTickMs = Environment.TickCount64;
-            var caretRect = ProbeForegroundCaret();
+            var probeResult = ProbeForegroundCaret();
             if (!_isDisposed)
             {
-                _onCaretMeasured(caretRect);
+                _onCaretMeasured(probeResult);
             }
         }
     }
 
-    private CaretPixelRect? ProbeForegroundCaret()
+    private CaretProbeResult? ProbeForegroundCaret()
     {
         try
         {
@@ -282,7 +299,11 @@ internal sealed class CaretPositionTracker : IDisposable
 
             if (hasGuiInfo && TryReadWin32Caret(guiInfo, foregroundPhysicalRect, nowMs, isUserTyping, out var win32Caret))
             {
-                return win32Caret;
+                var win32InputBox = ResolveValidatedInputBox(
+                    TryGetPhysicalWindowRect(guiInfo.CaretWindow),
+                    win32Caret,
+                    foregroundPhysicalRect);
+                return BuildProbeResult(win32Caret, win32InputBox, foregroundHandle, threadId);
             }
 
             var focusHandle = hasGuiInfo && guiInfo.FocusWindow != IntPtr.Zero
@@ -291,6 +312,7 @@ internal sealed class CaretPositionTracker : IDisposable
 
             var skipUia = ShouldSkipUiAutomationFallback(foregroundHandle);
             CaretPixelRect? msaaCaretCandidate = null;
+            PixelRect msaaInputBoxBounds = default;
             var msaaCaretFromChildWebView = false;
             var msaaCaretWasRejectedOutOfBounds = false;
             var msaaLeafWasEmpty = false;
@@ -302,10 +324,19 @@ internal sealed class CaretPositionTracker : IDisposable
                     foregroundPhysicalRect,
                     isUserTyping,
                     out var msaaCaret,
+                    out var leafBoundsPx,
+                    out var leafRole,
                     out var leafWasEmpty,
                     out var rejectedOutOfBounds))
                 {
                     msaaCaretCandidate = msaaCaret;
+                    if (!leafBoundsPx.IsEmpty
+                        && (leafRole == CaretFollowPositioner.MsaaRoleText
+                            || leafRole == CaretFollowPositioner.MsaaRoleComboBox))
+                    {
+                        msaaInputBoxBounds = ResolveValidatedInputBox(leafBoundsPx, msaaCaret, foregroundPhysicalRect);
+                    }
+
                     msaaLeafWasEmpty = leafWasEmpty;
                     msaaCaretFromChildWebView = candidateWindow != foregroundHandle;
                     break;
@@ -331,25 +362,187 @@ internal sealed class CaretPositionTracker : IDisposable
                     if ((!uiaFocusedBounds.IsEmpty && !CaretFollowPositioner.IsCaretInsideBounds(msaaPixelBounds, uiaFocusedBounds, tolerancePx: 32))
                         || Math.Abs(msaaCaretCandidate.Value.Top - uiaVerifiedCaret.Top) > 72)
                     {
-                        return uiaVerifiedCaret;
+                        var uiaBox = ResolveValidatedInputBox(uiaFocusedBounds, uiaVerifiedCaret, foregroundPhysicalRect);
+                        if (!uiaBox.IsEmpty)
+                        {
+                            _lastHydratedUiaWindowHandle = foregroundHandle;
+                            _lastHydratedUiaInputBoxPx = uiaBox;
+                        }
+
+                        return BuildProbeResult(uiaVerifiedCaret, uiaBox, foregroundHandle, threadId);
+                    }
+
+                    if (msaaInputBoxBounds.IsEmpty && !uiaFocusedBounds.IsEmpty)
+                    {
+                        msaaInputBoxBounds = ResolveValidatedInputBox(uiaFocusedBounds, msaaCaretCandidate.Value, foregroundPhysicalRect);
+                        if (!msaaInputBoxBounds.IsEmpty)
+                        {
+                            _lastHydratedUiaWindowHandle = foregroundHandle;
+                            _lastHydratedUiaInputBoxPx = msaaInputBoxBounds;
+                        }
                     }
                 }
 
-                return msaaCaretCandidate.Value;
+                if (msaaInputBoxBounds.IsEmpty && _preferInputBoxBounds)
+                {
+                    var hydratedBox = TryReadFocusedInputBoxFromUiaThrottled(
+                        foregroundHandle,
+                        msaaCaretCandidate.Value,
+                        foregroundPhysicalRect,
+                        isUserTyping);
+                    if (!hydratedBox.IsEmpty)
+                    {
+                        msaaInputBoxBounds = hydratedBox;
+                    }
+                }
+
+                return BuildProbeResult(msaaCaretCandidate.Value, msaaInputBoxBounds, foregroundHandle, threadId);
             }
 
             if ((!skipUia || msaaCaretWasRejectedOutOfBounds)
-                && TryReadUiAutomationCaretThrottled(foregroundPhysicalRect, isUserTyping, out var uiaCaret, out _))
+                && TryReadUiAutomationCaretThrottled(foregroundPhysicalRect, isUserTyping, out var uiaCaret, out var uiaContainerBounds))
             {
-                return uiaCaret;
+                var uiaBox = ResolveValidatedInputBox(uiaContainerBounds, uiaCaret, foregroundPhysicalRect);
+                if (!uiaBox.IsEmpty)
+                {
+                    _lastHydratedUiaWindowHandle = foregroundHandle;
+                    _lastHydratedUiaInputBoxPx = uiaBox;
+                }
+
+                return BuildProbeResult(uiaCaret, uiaBox, foregroundHandle, threadId);
             }
 
+            _lastHydratedUiaWindowHandle = IntPtr.Zero;
+            _lastHydratedUiaInputBoxPx = default;
             return null;
         }
         catch
         {
             return null;
         }
+    }
+
+    private CaretProbeResult BuildProbeResult(
+        CaretPixelRect caretRect,
+        PixelRect focusedInputBoxPx,
+        IntPtr foregroundHandle,
+        uint foregroundThreadId)
+    {
+        var (scaleX, scaleY) = ResolveMonitorScaleAtCaret(caretRect);
+        var imeCandidateRect = _imeDetector.DetectVisibleCandidateRectNearCaret(
+            caretRect,
+            foregroundThreadId,
+            scaleX,
+            scaleY);
+        var isNativeCjkImeActive = imeCandidateRect.IsEmpty
+            && ImeCandidateWindowDetector.IsNativeCjkImeActive(foregroundHandle, foregroundThreadId);
+        return new CaretProbeResult(caretRect, focusedInputBoxPx, imeCandidateRect, isNativeCjkImeActive);
+    }
+
+    private static PixelRect ResolveValidatedInputBox(
+        PixelRect candidateBoxPx,
+        CaretPixelRect caretRect,
+        PixelRect foregroundPhysicalRect)
+    {
+        if (candidateBoxPx.IsEmpty)
+        {
+            return default;
+        }
+
+        var caretBounds = new PixelRect(caretRect.Left, caretRect.Top, caretRect.Right, caretRect.Bottom);
+        if (!CaretFollowPositioner.IsCaretInsideBounds(caretBounds, candidateBoxPx, tolerancePx: 48))
+        {
+            return default;
+        }
+
+        if (!foregroundPhysicalRect.IsEmpty
+            && candidateBoxPx.Width >= foregroundPhysicalRect.Width - 8
+            && candidateBoxPx.Height >= foregroundPhysicalRect.Height - 40)
+        {
+            return default;
+        }
+
+        return candidateBoxPx;
+    }
+
+    private PixelRect TryReadFocusedInputBoxFromUiaThrottled(
+        IntPtr foregroundHandle,
+        CaretPixelRect caretRect,
+        PixelRect foregroundPhysicalRect,
+        bool isUserTyping)
+    {
+        var cachedBox = foregroundHandle == _lastHydratedUiaWindowHandle
+            ? ResolveValidatedInputBox(_lastHydratedUiaInputBoxPx, caretRect, foregroundPhysicalRect)
+            : default;
+
+        if (!isUserTyping)
+        {
+            return cachedBox;
+        }
+
+        var nowMs = Environment.TickCount64;
+        if (foregroundHandle == _lastHydratedUiaWindowHandle
+            && nowMs - _lastInputBoxUiaTickMs < (long)MinimumInputBoxUiaHydrateInterval.TotalMilliseconds)
+        {
+            return cachedBox;
+        }
+
+        _lastInputBoxUiaTickMs = nowMs;
+        _lastHydratedUiaWindowHandle = foregroundHandle;
+        _lastHydratedUiaInputBoxPx = default;
+        try
+        {
+            var focused = AutomationElement.FocusedElement;
+            if (focused is null)
+            {
+                return default;
+            }
+
+            var info = focused.Current;
+            var controlType = info.ControlType;
+            if (controlType != ControlType.Edit && controlType != ControlType.ComboBox)
+            {
+                return default;
+            }
+
+            var rect = info.BoundingRectangle;
+            if (rect.IsEmpty || rect.Width <= 0 || rect.Height <= 0)
+            {
+                return default;
+            }
+
+            var boxPx = new PixelRect(
+                (int)Math.Round(rect.Left),
+                (int)Math.Round(rect.Top),
+                (int)Math.Round(rect.Right),
+                (int)Math.Round(rect.Bottom));
+            var validatedBox = ResolveValidatedInputBox(boxPx, caretRect, foregroundPhysicalRect);
+            _lastHydratedUiaInputBoxPx = validatedBox;
+            return validatedBox;
+        }
+        catch
+        {
+            return default;
+        }
+    }
+
+    private static (double ScaleX, double ScaleY) ResolveMonitorScaleAtCaret(CaretPixelRect caretRect)
+    {
+        var anchor = new NativeMethods.NativePoint
+        {
+            X = caretRect.Left + caretRect.Width / 2,
+            Y = caretRect.Top + caretRect.Height / 2
+        };
+        var monitor = NativeMethods.MonitorFromPoint(anchor, NativeMethods.MonitorDefaultToNearest);
+        if (monitor != IntPtr.Zero
+            && NativeMethods.GetDpiForMonitor(monitor, NativeMethods.MdtEffectiveDpi, out var dpiX, out var dpiY) == 0
+            && dpiX >= 48
+            && dpiY >= 48)
+        {
+            return (dpiX / 96.0, dpiY / 96.0);
+        }
+
+        return (1.0, 1.0);
     }
 
     private static bool IsInElevatedWindowBand(IntPtr foregroundHandle)
@@ -618,10 +811,14 @@ internal sealed class CaretPositionTracker : IDisposable
         PixelRect foregroundPhysicalRect,
         bool isUserTyping,
         out CaretPixelRect caretRect,
+        out PixelRect focusedLeafBounds,
+        out int focusedLeafRole,
         out bool leafWasEmpty,
         out bool rejectedOutOfBounds)
     {
         caretRect = default;
+        focusedLeafBounds = default;
+        focusedLeafRole = 0;
         leafWasEmpty = true;
         rejectedOutOfBounds = false;
         if (windowHandle == IntPtr.Zero)
@@ -702,6 +899,8 @@ internal sealed class CaretPositionTracker : IDisposable
                     physicalWindowRect);
             }
 
+            focusedLeafBounds = leafBounds;
+            focusedLeafRole = leafRole;
             leafWasEmpty = leafBounds.IsEmpty;
             var caretPixelBounds = new PixelRect(
                 candidateRect.Left,

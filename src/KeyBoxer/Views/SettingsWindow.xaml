@@ -438,6 +438,19 @@
                               Margin="0,0,0,7"
                               Checked="FollowTypingCaretCheckBox_Changed"
                               Unchecked="FollowTypingCaretCheckBox_Changed" />
+                    <Grid x:Name="CompanionAnchorRow" Margin="18,0,0,9">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="62" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="CompanionAnchorLabelText"
+                                   Grid.Column="0"
+                                   Text="伴随位置"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   Foreground="#94A3B8" />
+                        <UniformGrid x:Name="CompanionAnchorGrid" Grid.Column="1" Columns="2" />
+                    </Grid>
                     <CheckBox x:Name="HideInFullscreenCheckBox"
                               Content="全屏游戏/独占全屏时自动隐藏（后台继续统计）"
                               Foreground="#E2E8F0"

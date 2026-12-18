@@ -41,6 +41,11 @@ internal static class NativeMethods
     internal const int DpiAwarenessPerMonitorAware = 2;
     internal const int SmRemoteSession = 0x1000;
     internal const int SmRemoteControl = 0x2001;
+    internal const uint WmImeControl = 0x0283;
+    internal const int ImcGetConversionMode = 0x0001;
+    internal const int ImcGetOpenStatus = 0x0005;
+    internal const int ImeCmodeNative = 0x0001;
+    internal const uint SmtoAbortIfHung = 0x0002;
     internal const int DwmwaExtendedFrameBounds = 9;
     internal const int DwmwaCloaked = 14;
     internal const int DwmwaWindowCornerPreference = 33;
@@ -297,6 +302,29 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetWindowBand(IntPtr windowHandle, out uint band);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern IntPtr FindWindowEx(
+        IntPtr parentHandle,
+        IntPtr childAfterHandle,
+        string? className,
+        string? windowTitle);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetKeyboardLayout(uint threadId);
+
+    [DllImport("imm32.dll")]
+    internal static extern IntPtr ImmGetDefaultIMEWnd(IntPtr windowHandle);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    internal static extern IntPtr SendMessageTimeout(
+        IntPtr windowHandle,
+        uint message,
+        IntPtr wParam,
+        IntPtr lParam,
+        uint flags,
+        uint timeoutMs,
+        out IntPtr result);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct AccentPolicy

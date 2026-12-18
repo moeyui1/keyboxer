@@ -19,6 +19,7 @@ public partial class SettingsWindow : Window
     private readonly Dictionary<OverlayFontPreset, System.Windows.Controls.RadioButton> _fontRadios = new();
     private readonly Dictionary<AppLanguage, System.Windows.Controls.RadioButton> _languageRadios = new();
     private readonly Dictionary<int, System.Windows.Controls.RadioButton> _windowRadios = new();
+    private readonly Dictionary<CompanionAnchorMode, System.Windows.Controls.RadioButton> _companionAnchorRadios = new();
 
     private AppSettings _workingSettings;
     private UpdateCheckResult _updateStatus;
@@ -146,6 +147,7 @@ public partial class SettingsWindow : Window
         BuildSizePresetRadios(strings);
         BuildFontPresetRadios(strings);
         BuildWindowSecondsRadios(strings);
+        BuildCompanionAnchorRadios(strings);
         UpdateLanguageRadioLabels(strings);
         SyncUpdateStatus(_updateStatus);
     }
@@ -176,6 +178,7 @@ public partial class SettingsWindow : Window
         SnapToEdgesCheckBox.Content = strings.CheckSnapToEdges;
         AutoHideAtEdgeCheckBox.Content = strings.CheckAutoHideAtEdge;
         FollowTypingCaretCheckBox.Content = strings.CheckFollowTypingCaret;
+        CompanionAnchorLabelText.Text = strings.LabelCompanionAnchor;
         HideInFullscreenCheckBox.Content = strings.CheckHideInFullscreen;
         ClickThroughCheckBox.Content = strings.CheckLockClickThrough;
         AutoStartCheckBox.Content = strings.CheckAutoStart;
@@ -500,6 +503,35 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void BuildCompanionAnchorRadios(LocalizedStrings strings)
+    {
+        CompanionAnchorGrid.Children.Clear();
+        _companionAnchorRadios.Clear();
+        var radioStyle = (Style)FindResource("SegmentRadioStyle");
+
+        (CompanionAnchorMode Mode, string Label)[] options =
+        [
+            (CompanionAnchorMode.InputBoxEnd, strings.CompanionAnchorInputBoxEnd),
+            (CompanionAnchorMode.AboveCaret, strings.CompanionAnchorAboveCaret)
+        ];
+
+        foreach (var (mode, label) in options)
+        {
+            var radioButton = new System.Windows.Controls.RadioButton
+            {
+                Content = label,
+                GroupName = "CompanionAnchorGroup",
+                Tag = mode,
+                Style = radioStyle,
+                Margin = new Thickness(3, 0, 3, 0)
+            };
+
+            radioButton.Checked += CompanionAnchorRadio_Checked;
+            _companionAnchorRadios[mode] = radioButton;
+            CompanionAnchorGrid.Children.Add(radioButton);
+        }
+    }
+
     private void UpdateLanguageRadioLabels(LocalizedStrings strings)
     {
         if (_languageRadios.TryGetValue(AppLanguage.Auto, out var autoRadio))
@@ -608,6 +640,13 @@ public partial class SettingsWindow : Window
             SnapToEdgesCheckBox.IsChecked = settings.SnapToScreenEdges;
             AutoHideAtEdgeCheckBox.IsChecked = settings.AutoHideAtScreenEdge;
             FollowTypingCaretCheckBox.IsChecked = settings.FollowTypingCaret;
+            if (_companionAnchorRadios.TryGetValue(settings.CompanionAnchor, out var companionAnchorRadio))
+            {
+                companionAnchorRadio.IsChecked = true;
+            }
+
+            CompanionAnchorRow.IsEnabled = settings.FollowTypingCaret;
+            CompanionAnchorRow.Opacity = settings.FollowTypingCaret ? 1.0 : 0.45;
             HideInFullscreenCheckBox.IsChecked = settings.HideInFullscreen;
             ClickThroughCheckBox.IsChecked = settings.IsClickThroughLocked;
             AutoStartCheckBox.IsChecked = settings.AutoStartEnabled;
@@ -935,7 +974,23 @@ public partial class SettingsWindow : Window
         }
 
         _workingSettings.FollowTypingCaret = FollowTypingCaretCheckBox.IsChecked == true;
+        CompanionAnchorRow.IsEnabled = _workingSettings.FollowTypingCaret;
+        CompanionAnchorRow.Opacity = _workingSettings.FollowTypingCaret ? 1.0 : 0.45;
         NotifySettingsChanged(persist: true);
+    }
+
+    private void CompanionAnchorRadio_Checked(object sender, RoutedEventArgs args)
+    {
+        if (_isSyncingUi)
+        {
+            return;
+        }
+
+        if (sender is System.Windows.Controls.RadioButton { Tag: CompanionAnchorMode mode })
+        {
+            _workingSettings.CompanionAnchor = mode;
+            NotifySettingsChanged(persist: true);
+        }
     }
 
     private void HideInFullscreenCheckBox_Changed(object sender, RoutedEventArgs args)

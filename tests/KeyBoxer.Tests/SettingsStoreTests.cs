@@ -39,6 +39,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.SnapToScreenEdges);
         Assert.True(settings.AutoHideAtScreenEdge);
         Assert.True(settings.FollowTypingCaret);
+        Assert.Equal(CompanionAnchorMode.InputBoxEnd, settings.CompanionAnchor);
         Assert.True(settings.HideInFullscreen);
         Assert.False(settings.IsClickThroughLocked);
         Assert.True(settings.AutoCheckUpdates);
@@ -72,6 +73,7 @@ public sealed class SettingsStoreTests : IDisposable
             SnapToScreenEdges = false,
             AutoHideAtScreenEdge = false,
             FollowTypingCaret = false,
+            CompanionAnchor = CompanionAnchorMode.AboveCaret,
             HideInFullscreen = false,
             IsClickThroughLocked = true,
             AutoStartEnabled = true,
@@ -102,6 +104,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(loaded.SnapToScreenEdges);
         Assert.False(loaded.AutoHideAtScreenEdge);
         Assert.False(loaded.FollowTypingCaret);
+        Assert.Equal(CompanionAnchorMode.AboveCaret, loaded.CompanionAnchor);
         Assert.False(loaded.HideInFullscreen);
         Assert.True(loaded.IsClickThroughLocked);
         Assert.True(loaded.AutoStartEnabled);

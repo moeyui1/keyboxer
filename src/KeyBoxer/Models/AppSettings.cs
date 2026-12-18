@@ -47,6 +47,7 @@ public sealed class AppSettings
     public bool SnapToScreenEdges { get; set; } = true;
     public bool AutoHideAtScreenEdge { get; set; } = true;
     public bool FollowTypingCaret { get; set; } = true;
+    public CompanionAnchorMode CompanionAnchor { get; set; } = CompanionAnchorMode.InputBoxEnd;
     public bool HideInFullscreen { get; set; } = true;
     public bool IsClickThroughLocked { get; set; }
     public bool AutoStartEnabled { get; set; }
@@ -85,6 +86,7 @@ public sealed class AppSettings
             SnapToScreenEdges = true,
             AutoHideAtScreenEdge = true,
             FollowTypingCaret = true,
+            CompanionAnchor = CompanionAnchorMode.InputBoxEnd,
             HideInFullscreen = true,
             IsClickThroughLocked = false,
             AutoStartEnabled = false,
@@ -116,6 +118,7 @@ public sealed class AppSettings
             SnapToScreenEdges = SnapToScreenEdges,
             AutoHideAtScreenEdge = AutoHideAtScreenEdge,
             FollowTypingCaret = FollowTypingCaret,
+            CompanionAnchor = CompanionAnchor,
             HideInFullscreen = HideInFullscreen,
             IsClickThroughLocked = IsClickThroughLocked,
             AutoStartEnabled = AutoStartEnabled,
@@ -201,6 +204,11 @@ public sealed class AppSettings
         if (!Enum.IsDefined(ChartMode))
         {
             ChartMode = OverlayChartMode.None;
+        }
+
+        if (!Enum.IsDefined(CompanionAnchor))
+        {
+            CompanionAnchor = CompanionAnchorMode.InputBoxEnd;
         }
 
         if (StickerMode == OverlayStickerMode.None && NumberMode == OverlayNumberMode.None && ChartMode == OverlayChartMode.None)
